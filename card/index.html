@@ -950,9 +950,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <section id="vOn" class="wrap page" hidden>
   <div class="ph">
     <span class="tag">인터넷·앱 결제</span>
-    <h2 class="tt">온라인에서<br><em>결제된 곳</em></h2>
+    <h2 class="tt">온라인<br><em>사용처</em></h2>
   </div>
-  <p class="tip"><span class="tp">TIP</span><span>직원들이 복지카드로 <b>실제 결제한 쇼핑몰·예매처</b>예요. 같은 쇼핑몰이라도 상품이나 결제 방식에 따라 안 될 수 있어요.</span></p>
+  <p class="tip"><span class="tp">TIP</span><span>복지카드로 결제할 수 있는 <b>쇼핑몰·예매처</b>예요. 상품이나 결제 방식에 따라 안 될 수 있어요.</span></p>
   <label class="search catsearch" for="onQ">
     <svg viewBox="0 0 24 24" fill="none" stroke="#00205B" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
     <input id="onQ" type="search" placeholder="쇼핑몰 이름 (예: 교보문고, 올리브영)" autocomplete="off" aria-label="온라인 사용처 검색">
@@ -1323,7 +1323,7 @@ function renderList() {
   if (!list.length) { $('list').innerHTML = `<div class="empty">${S.q ? '검색 결과가 없습니다. 다른 말로 찾아보거나 분류를 전체로 바꿔 보세요.' : '이 화면에는 사용처가 없습니다. 지도를 넓혀 보세요.'}</div>`; return; }
   $('list').innerHTML = list.slice(0, lim).map(([r, k]) => `<button class="item${r[I.src] === 'R' ? ' r' : ''}" type="button" data-id="${esc(r[I.id])}">
       <span class="t"><b>${esc(r[I.name])}</b><small>${r[I.src] === 'R' ? '<span class="lab r">직원 추천</span>' : ''}${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}${esc(r[I.cat] || r[I.grp])} · ${esc(r[I.addr])}</small></span>
-      <span class="d">${fmtKm(k)}${r[I.cnt] ? `<small>결제 ${Number(r[I.cnt]).toLocaleString()}건</small>` : r[I.ok] ? `<small>결제됨 ${r[I.ok]}</small>` : ''}</span></button>`).join('') +
+      <span class="d">${fmtKm(k)}${r[I.ok] ? `<small>결제됨 ${r[I.ok]}</small>` : ''}</span></button>`).join('') +
     (list.length > lim ? `<button class="more" id="moreBtn" type="button">더 보기 (${(list.length - lim).toLocaleString()}곳 더)</button>` : '');
 }
 
@@ -1333,11 +1333,10 @@ function openShop(r) {
   if (!r) return;
   const ref = S.myPos;
   const nm = encodeURIComponent(r[I.name]);
-  sheet(`<div><span class="lab ${r[I.src] === 'R' ? 'r' : 'c'}">${r[I.src] === 'R' ? '직원 추천' : r[I.src] === 'U' ? '직원 결제 내역' : '카드사 등록'}</span><span class="lab k">${esc(r[I.grp] || '기타')}</span>${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}</div>
+  sheet(`<div><span class="lab ${r[I.src] === 'R' ? 'r' : 'c'}">${r[I.src] === 'R' ? '직원 추천' : r[I.src] === 'U' ? '사용처' : '카드사 등록'}</span><span class="lab k">${esc(r[I.grp] || '기타')}</span>${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}</div>
     <h3>${esc(r[I.name])}</h3>
     <p class="addr">${esc(r[I.addr])}${ref ? ' · ' + fmtKm(dist(ref[0], ref[1], r[I.lat], r[I.lng])) : ''}${r[I.cat] ? '<br>장소 분류: ' + esc(r[I.cat]) : ''}</p>
     ${r[I.ax] ? '<p class="tip"><span class="tp">TIP</span><span>카드사 가맹점 이름으로 찾은 위치라 <b>다른 지점일 수 있어요</b>. 결제해 보셨다면 결과를 남겨 주세요.</span></p>' : ''}
-    ${r[I.cnt] ? `<p class="tip"><span class="tp">결제</span><span>카드 매출내역에서 직원 결제 <b>${Number(r[I.cnt]).toLocaleString()}건</b>이 확인된 곳이에요.</span></p>` : ''}
     <div class="stat"><div class="y"><b>${r[I.ok]}</b>결제됐어요</div><div class="n"><b>${r[I.no]}</b>안 됐어요</div></div>
     <p class="small">${r[I.last] ? '마지막 제보 ' + esc(r[I.last]) + ' · ' : ''}직접 결제해 보셨다면 결과를 남겨 주세요. 다른 직원에게 도움이 됩니다.</p>
     <div class="mbtns">
@@ -1376,7 +1375,7 @@ function renderOn() {
   if (!on.length) { $('onList').innerHTML = '<div class="empty">아직 등록된 온라인 사용처가 없습니다.</div>'; return; }
   if (!rows.length) { $('onList').innerHTML = '<div class="empty">찾는 곳이 없습니다. 다른 이름으로 찾아보세요.</div>'; return; }
   const lim = S.onMore ? 1000 : 100;
-  $('onList').innerHTML = rows.slice(0, lim).map(r => `<div class="item"><span class="t"><b>${esc(r[0])}</b><small>${r[1] === '예매' ? '<span class="lab k">예매</span>' + esc(r[2]) : esc(r[3] ? '결제대행 ' + r[3] : r[2])}</small></span><span class="d">${Number(r[4]).toLocaleString()}<small>건 결제</small></span></div>`).join('') +
+  $('onList').innerHTML = rows.slice(0, lim).map(r => `<div class="item"><span class="t"><b>${esc(r[0])}</b><small>${r[1] === '예매' ? '<span class="lab k">예매</span>' + esc(r[2]) : esc(r[3] ? '결제대행 ' + r[3] : r[2])}</small></span></div>`).join('') +
     (rows.length > lim ? `<button class="more" id="onMore" type="button">더 보기 (${(rows.length - lim).toLocaleString()}곳 더)</button>` : '');
 }
 
@@ -1394,7 +1393,7 @@ function renderCats() {
     }
     html += `<div class="cat"><span><b>${esc(c[0])}</b>${c[2] ? `<small>${esc(c[2])}</small>` : ''}</span></div>`;
   });
-  $('catList').innerHTML = `<p class="tip catinfo"><span class="tp">TIP</span><span>아래 <b>${S.cats.length}개 업종</b>으로 등록된 가게면 어디서나 결제돼요. 지도에는 <b>직원이 실제 결제한 곳과 카드사에 개별 등록된 가맹점${S.total ? ' ' + S.total.toLocaleString() + '곳' : ''}</b>을 보여 줘요.</span></p>` + html;
+  $('catList').innerHTML = `<p class="tip catinfo"><span class="tp">TIP</span><span>아래 <b>${S.cats.length}개 업종</b>으로 등록된 가게면 어디서나 결제돼요. 지도에는 <b>복지카드 사용처와 카드사에 개별 등록된 가맹점${S.total ? ' ' + S.total.toLocaleString() + '곳' : ''}</b>을 보여 줘요.</span></p>` + html;
 }
 
 /* 추천하기 */
