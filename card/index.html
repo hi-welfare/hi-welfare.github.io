@@ -219,7 +219,7 @@
   .toast { position: fixed; left: 50%; bottom: calc(var(--nav) + 16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 3000; background: var(--navy); color: #ffffff; padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); }
   .toast.show { opacity: .96; }
   #nl-badge-frame, iframe[src*="netlify"] { display: none !important; }
-  .mk-cl { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: var(--navy); border: 3px solid var(--hi); color: #fff; font: 800 14px var(--font); }
+  .mk-cl { cursor: pointer; box-shadow: 0 2px 6px rgba(0,32,91,.25); display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: var(--navy); border: 3px solid var(--hi); color: #fff; font: 800 14px var(--font); }
   .leaflet-container { font-family: var(--plain); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   /* 워터마크: 캡처가 밖으로 나가면 누구 화면인지 알 수 있게(누르는 데 방해 안 됨) */
@@ -1170,7 +1170,7 @@ async function refresh(force) {
   finally { S.loading = false; }
 }
 function loadCache() {
-  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.m)) { S.m = c.m; S.cats = c.cats || []; S.total = c.total || 0; S.on = c.on || []; buildIndex(); } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.m)) { S.ver = c.ver || null; S.m = c.m; S.cats = c.cats || []; S.total = c.total || 0; S.on = c.on || []; buildIndex(); } } catch (e) {}
 }
 
 /* 업종 → 분류 */
@@ -1214,7 +1214,7 @@ let mapLib = null;
 function mapReady() {
   if (mapLib) return mapLib;
   mapLib = KAKAO_JS_KEY
-    ? loadScript('https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + KAKAO_JS_KEY + '&libraries=services,clusterer&autoload=false')
+    ? loadScript('https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + KAKAO_JS_KEY + '&libraries=services&autoload=false')
       .then(() => new Promise(r => kakao.maps.load(r)))
     : (loadCss('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'), loadCss('https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css'),
       loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js').then(() => loadScript('https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js')));
@@ -1232,18 +1232,43 @@ function makeMap(el, opt = {}) {
   if (KAKAO_JS_KEY) {
     const K = kakao.maps;
     const map = new K.Map(el, { center: new K.LatLng(CENTER[0], CENTER[1]), level: 6 });
-    const cl = opt.cluster ? new K.MarkerClusterer({ map, averageCenter: true, minLevel: 6, gridSize: 60,
-      styles: [{ width: '42px', height: '42px', background: '#00205B', border: '3px solid #FF9E1B', borderRadius: '50%', color: '#fff', textAlign: 'center', lineHeight: '36px', fontSize: '14px', fontWeight: '800' }] }) : null;
     const pinImg = (c) => new K.MarkerImage(PIN(c), new K.Size(PIN_W, PIN_H), { offset: new K.Point(PIN_W / 2, PIN_H) });
     const img = { C: pinImg('#00205B'), R: pinImg('#FF7F32'), me: new K.MarkerImage(DOT, new K.Size(22, 22), { offset: new K.Point(11, 11) }) };
     let me = null, pin = null;
+    // 빠르게: 4만 곳을 한 번에 만들지 않고, 지금 화면(+여유) 안의 곳만 그린다. 많으면 칸으로 묶어 숫자 원으로.
+    let pts = [], tap = null, shown = [];
+    const MAX_PINS = 300, CELL = 64;
+    const draw = () => {
+      shown.forEach(o => o.setMap(null)); shown = [];
+      if (!pts.length) return;
+      const b = map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
+      const dy = (ne.getLat() - sw.getLat()) * 0.25, dx = (ne.getLng() - sw.getLng()) * 0.25;
+      const s0 = sw.getLat() - dy, n0 = ne.getLat() + dy, w0 = sw.getLng() - dx, e0 = ne.getLng() + dx;
+      const inb = [];
+      for (const r of pts) { const la = r[I.lat], ln = r[I.lng]; if (la >= s0 && la <= n0 && ln >= w0 && ln <= e0) inb.push(r); }
+      const pin = (r) => { const mk = new K.Marker({ map, position: new K.LatLng(r[I.lat], r[I.lng]), image: img[r[I.src]] || img.C, title: r[I.name] }); K.event.addListener(mk, 'click', () => tap && tap(r)); shown.push(mk); };
+      if (inb.length <= MAX_PINS && map.getLevel() <= 5) { inb.forEach(pin); return; }
+      const cols = Math.max(1, Math.round(el.clientWidth / CELL)), cw = (ne.getLng() - sw.getLng()) / cols;
+      const ch = (ne.getLat() - sw.getLat()) / Math.max(1, Math.round(el.clientHeight / CELL)), cells = new Map();
+      for (const r of inb) {
+        const k = Math.floor((r[I.lat] - s0) / ch) + ':' + Math.floor((r[I.lng] - w0) / cw);
+        let c = cells.get(k); if (!c) cells.set(k, c = { n: 0, la: 0, ln: 0, r });
+        c.n++; c.la += r[I.lat]; c.ln += r[I.lng];
+      }
+      cells.forEach(c => {
+        if (c.n === 1) return pin(c.r);
+        const div = document.createElement('div'); div.className = 'mk-cl'; div.textContent = c.n >= 10000 ? Math.round(c.n / 1000) + '천' : c.n.toLocaleString();
+        if (c.n >= 1000) div.style.cssText = 'width:52px;height:52px;font-size:13px';
+        const pos = new K.LatLng(c.la / c.n, c.ln / c.n);
+        div.onclick = () => map.setLevel(Math.max(1, map.getLevel() - 2), { anchor: pos, animate: true });
+        const o = new K.CustomOverlay({ map, position: pos, content: div, xAnchor: .5, yAnchor: .5, zIndex: 3 }); shown.push(o);
+      });
+    };
+    K.event.addListener(map, 'idle', draw);
     if (opt.onMove) K.event.addListener(map, 'idle', opt.onMove);
     if (opt.onClick) K.event.addListener(map, 'click', (e) => opt.onClick(e.latLng.getLat(), e.latLng.getLng()));
     return {
-      setPoints(rows, onTap) {
-        cl.clear();
-        cl.addMarkers(rows.map(r => { const mk = new K.Marker({ position: new K.LatLng(r[I.lat], r[I.lng]), image: img[r[I.src]] || img.C, title: r[I.name] }); K.event.addListener(mk, 'click', () => onTap(r)); return mk; }));
-      },
+      setPoints(rows, onTap) { pts = rows; tap = onTap; draw(); },
       pan(lat, lng, z) { if (z) map.setLevel(ZOOM[z][0]); map.panTo(new K.LatLng(lat, lng)); },
       bounds() { const b = map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast(); return { s: sw.getLat(), w: sw.getLng(), n: ne.getLat(), e: ne.getLng() }; },
       center() { const c = map.getCenter(); return [c.getLat(), c.getLng()]; },
@@ -1647,7 +1672,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
   S.token = load('wc.token', '');
   loadCache();
   show('map');
-  refresh(true).then(() => { locateMe(true); if (S.token && !IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); });
+  refresh(!S.ver).then(() => { locateMe(true); if (S.token && !IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); });
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
 })();
 </script>
