@@ -99,6 +99,10 @@
   #map { position: absolute; inset: 0; }
   .mapbox.notile #map .leaflet-container, .mapbox.notile #map { background: transparent; }
   .tilenote { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 500; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--slate); white-space: nowrap; }
+  .mewhere { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 500; margin-left: 46px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 2px 10px rgba(0,32,91,.18); color: var(--navy); font: 700 14px/1.4 var(--font); }
+  .leaflet-tooltip.metip { background: #1F6FD0; color: #fff; border: 0; border-radius: 999px; padding: 3px 10px; font: 800 12px/1.3 var(--font); box-shadow: none; }
+  .leaflet-tooltip.metip::before { border-top-color: #1F6FD0; }
+  .mewhere b { color: #1F6FD0; font-weight: 800; margin-right: 6px; }
   .mapbtns { position: absolute; right: 10px; bottom: 12px; z-index: 500; }
   .mapbtn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--navy); color: #fff; font: 800 14px/1 var(--font); }
   .legend { position: absolute; left: 10px; bottom: 12px; z-index: 500; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 12px; color: var(--ink); display: flex; gap: 10px; }
@@ -934,6 +938,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <div class="tilenote" id="tileNote" hidden>미리보기라 지도 바탕은 빠져 있어요</div>
     <div class="legend"><span><i style="background:#00205B"></i>카드사 등록</span><span><i style="background:#FF7F32"></i>직원 추천</span></div>
     <div class="mapbtns"><button class="mapbtn" id="meBtn" type="button">내 위치</button></div>
+    <div class="mewhere" id="meWhere" hidden></div>
   </div>
   <div class="wrap">
     <div class="listhead"><b id="listTitle">이 화면의 사용처</b><small id="listSub"></small></div>
@@ -1188,7 +1193,10 @@ function makeMap(el, opt = {}) {
       pan(lat, lng, z) { if (z) map.setLevel(ZOOM[z][0]); map.panTo(new K.LatLng(lat, lng)); },
       bounds() { const b = map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast(); return { s: sw.getLat(), w: sw.getLng(), n: ne.getLat(), e: ne.getLng() }; },
       center() { const c = map.getCenter(); return [c.getLat(), c.getLng()]; },
-      setMe(lat, lng) { if (!me) me = new K.Marker({ map, image: img.me }); me.setPosition(new K.LatLng(lat, lng)); },
+      setMe(lat, lng) {
+        if (!me) { me = new K.Marker({ map, image: img.me, zIndex: 10 }); this._lab = new K.CustomOverlay({ map, yAnchor: 2.1, zIndex: 11, content: '<div style="background:#1F6FD0;color:#fff;border-radius:999px;padding:3px 10px;font:800 12px/1.3 sans-serif">내 위치</div>' }); }
+        const p = new K.LatLng(lat, lng); me.setPosition(p); this._lab.setPosition(p);
+      },
       setPin(lat, lng) { if (!pin) pin = new K.Marker({ map, image: img.R }); pin.setPosition(new K.LatLng(lat, lng)); },
       relayout() { map.relayout(); },
     };
@@ -1214,7 +1222,11 @@ function makeMap(el, opt = {}) {
     pan(lat, lng, z) { if (z) map.setView([lat, lng], ZOOM[z][1]); else map.panTo([lat, lng]); },
     bounds() { const b = map.getBounds(); return { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }; },
     center() { const c = map.getCenter(); return [c.lat, c.lng]; },
-    setMe(lat, lng) { if (!me) me = L.marker([lat, lng], { icon: img.me }).addTo(map); me.setLatLng([lat, lng]); },
+    setMe(lat, lng, acc) {
+      if (!me) { me = L.marker([lat, lng], { icon: img.me, zIndexOffset: 1000 }).addTo(map).bindTooltip('내 위치', { permanent: true, direction: 'top', offset: [0, -10], className: 'metip' }); }
+      me.setLatLng([lat, lng]);
+      if (acc) { if (!this._acc) this._acc = L.circle([lat, lng], { radius: acc, color: '#1F6FD0', weight: 1, fillOpacity: .08 }).addTo(map); this._acc.setLatLng([lat, lng]).setRadius(acc); }
+    },
     setPin(lat, lng) { if (!pin) pin = L.marker([lat, lng], { icon: img.R }).addTo(map); pin.setLatLng([lat, lng]); },
     relayout() { map.invalidateSize(); },
   };
@@ -1236,12 +1248,19 @@ async function ensureMap() {
 function drawMarkers() { if (MAP) MAP.setPoints(filtered(), openShop); renderList(); }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 
+/** 내 위치를 주소로 보여 준다(서버가 카카오에 물어봄) */
+async function showWhere(lat, lng) {
+  const box = $('meWhere'); box.hidden = false; box.innerHTML = '<b>내 위치</b>주소 찾는 중…';
+  try { const a = await call('addr', lat, lng); box.innerHTML = `<b>내 위치</b>${esc(a || '주소를 찾지 못했어요')}`; }
+  catch (e) { box.innerHTML = '<b>내 위치</b>지도의 파란 점'; }
+}
 function locateMe(silent) {
   if (!navigator.geolocation) { if (!silent) toast('이 기기는 위치를 쓸 수 없습니다.'); return; }
   navigator.geolocation.getCurrentPosition(p => {
     S.myPos = [p.coords.latitude, p.coords.longitude];
-    if (MAP) { MAP.setMe(S.myPos[0], S.myPos[1]); MAP.pan(S.myPos[0], S.myPos[1], 'near'); }
+    if (MAP) { MAP.setMe(S.myPos[0], S.myPos[1], Math.min(p.coords.accuracy || 0, 1000)); MAP.pan(S.myPos[0], S.myPos[1], 'near'); }
     renderList();
+    showWhere(S.myPos[0], S.myPos[1]);
   }, () => { if (!silent) toast('위치 권한을 허용하면 내 주변을 보여 드립니다.'); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
 }
 
@@ -1584,6 +1603,7 @@ var Mock = (() => {
         const lat = r.lat || 37.57 + (Math.random() - .5) * .02, lng = r.lng || 126.98 + (Math.random() - .5) * .02;
         const cat = e.cat || r.cat; db.m.push(['M' + Date.now().toString().slice(-6), e.name || r.name, cat, e.addr || r.addr, lat, lng, 'R', 1, 0, '', (CATS.find(c => c[0] === cat) || [])[1] || '기타', 0]); r.status = '승인'; keep(); return { ver }; }
       if (fn === 'reject') { const r = db.rec.find(x => x.id === args[0]); r.status = '반려'; r.reason = args[1]; keep(); return { ok: true }; }
+      if (fn === 'addr') return '서울 중구 세종대로 110 (예시)';
       if (fn === 'geoStatus' || fn === 'geoKey' || fn === 'geoStart' || fn === 'geoStop') {
         if (fn === 'geoKey') db.key = 1; if (fn === 'geoStart') db.run = 1; if (fn === 'geoStop') db.run = 0; keep();
         return { cnt: { 확정: db.m.length, 추정: 0, 실패: 0, 미처리: 0 }, hasKey: !!db.key, running: !!db.run }; }
