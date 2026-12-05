@@ -130,6 +130,9 @@
 
   /* 업종 화면 */
   .page { padding-bottom: 32px; }
+  .loglist { max-height: 420px; overflow: auto; margin-top: 8px; }
+  #logBox .small { font-size: 13px; color: var(--slate); }
+  .loglist p { margin: 0; padding: 8px 0; border-top: 1px solid var(--line, #eee); font-size: 14px; }
   .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 10px; }
   .vs .col { background: var(--surface); border: 2px solid var(--line); border-radius: var(--r); padding: 12px 10px; text-align: center; }
   .vs .col.hl { border-color: var(--or); background: var(--or-t1); }
@@ -217,6 +220,20 @@
   .mk-cl { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: var(--navy); border: 3px solid var(--hi); color: #fff; font: 800 14px var(--font); }
   .leaflet-container { font-family: var(--plain); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* 워터마크: 캡처가 밖으로 나가면 누구 화면인지 알 수 있게(누르는 데 방해 안 됨) */
+  .wm { position: fixed; inset: 0; z-index: 5000; pointer-events: none; background-repeat: repeat; background-size: 220px 150px; }
+  /* 모핑: 탭을 바꾸면 제목·그림이 제자리에서 바뀌듯 이어진다(지원 안 하는 폰은 바로 바뀜) */
+  .page:not([hidden]) .ph .hero { view-transition-name: ph-hero; }
+  .page:not([hidden]) .ph h2.tt { view-transition-name: ph-title; }
+  .page:not([hidden]) .ph .tag { view-transition-name: ph-tag; }
+  .nav { view-transition-name: nav; }
+  .wm { view-transition-name: wm; }
+  ::view-transition-group(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+  ::view-transition-old(root) { animation: .2s ease both vt-out; }
+  ::view-transition-new(root) { animation: .28s cubic-bezier(.2,.8,.2,1) both vt-in; }
+  @keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
+  @keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }
+  @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 </style>
 <style>/* Leaflet 1.9.4 + MarkerCluster 1.5.3 (미리보기 페이지는 외부 CSS를 못 받아 안에 넣음) */
 /* required styles */
@@ -1031,6 +1048,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <div id="flagList"></div>
   <div class="sec">지도 좌표 채우기</div>
   <div class="pend" id="geoBox"><p>불러오는 중…</p></div>
+  <div class="sec">최근 접속 기록</div>
+  <div class="pend" id="logBox"><p>불러오는 중…</p></div>
 </section>
 
 <nav class="nav" id="nav" hidden><div class="wrap">
@@ -1041,6 +1060,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <button type="button" data-tab="adm" hidden>관리<span class="badge" id="pendBadge" hidden></span></button>
 </div></nav>
 
+<div class="wm" id="wm" hidden aria-hidden="true"></div>
 <div class="modal" id="modal" hidden><div class="mbox" id="mbox"></div></div>
 <div class="toast" id="toast"></div>
 
@@ -1089,6 +1109,20 @@ function call(fn, ...args) {
   });
 }
 
+/* ---------- 접속 기기 정보(접속기록용, 위치는 보내지 않음) ---------- */
+async function clientInfo() {
+  const ci = { ua: navigator.userAgent, scr: screen.width + 'x' + screen.height,
+    pwa: !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) };
+  try {
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      const h = await Promise.race([navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']), new Promise(r => setTimeout(() => r({}), 800))]);
+      if (h.model) ci.model = h.model;
+      if (h.platformVersion) ci.pv = h.platformVersion;
+    }
+  } catch (e) {}
+  return ci;
+}
+
 /* ---------- 로그인 ---------- */
 function needLogin() {
   S.token = ''; S.me = ''; S.admin = false; save('wc.token', '');
@@ -1099,7 +1133,7 @@ async function doLogin() {
   if (!emp || !nm) { $('loginErr').textContent = '사번과 이름을 모두 입력하세요.'; return; }
   $('loginBtn').disabled = true; $('loginErr').textContent = '';
   try {
-    const r = await call('login', emp, nm);
+    const r = await call('login', emp, nm, await clientInfo());
     S.token = r.token || ''; save('wc.token', S.token);
     $('empInput').value = ''; $('nameInput').value = '';
     S.ver = null; show('map'); await refresh(true);
@@ -1297,7 +1331,18 @@ function show(tab) {
   if (S.tab === 'adm') renderAdmin();
   renderHead();
 }
+function renderWm() {
+  const emp = S.token ? String(S.token).replace(/^demo-/, '').split('.')[0] : '';
+  const on = !!(emp && S.me && $('vLogin').hidden);
+  $('wm').hidden = !on; if (!on) return;
+  const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const t = (S.me + ' ' + emp + ' · ' + day).replace(/[<>&"']/g, '');
+  if (renderWm.key === t) return; renderWm.key = t;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="150"><text x="110" y="80" text-anchor="middle" transform="rotate(-24 110 75)" font-family="sans-serif" font-size="13" font-weight="700" fill="rgba(0,32,91,.075)">${t}</text></svg>`;
+  $('wm').style.backgroundImage = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+}
 function renderHead() {
+  renderWm();
   $('meName').textContent = S.me ? S.me + ' 님' : '';
   $('logoutBtn').hidden = !S.token;
   const adm = document.querySelector('.nav button[data-tab="adm"]');
@@ -1469,7 +1514,7 @@ let PEND = [];
 async function renderAdmin() {
   $('pendList').innerHTML = '<div class="empty">불러오는 중…</div>';
   try { PEND = await call('pending'); } catch (e) { $('pendList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  S.pend = PEND.length; renderHead(); renderGeo();
+  S.pend = PEND.length; renderHead(); renderGeo(); renderLog();
   $('pendList').innerHTML = PEND.length ? PEND.map(p => `<div class="pend"><b>${esc(p.name)}</b>
       <p>${esc(p.addr || '(주소 없음 · 지도 위치만)')}</p>
       <p>업종: ${esc(p.cat || '모름')} · 결제일 ${esc(p.date || '-')} · ${esc(p.who || '')}</p>
@@ -1481,6 +1526,11 @@ async function renderAdmin() {
       <p><span class="lab c">결제됨 ${r[I.ok]}</span><span class="lab r">안 됨 ${r[I.no]}</span></p>
       <div class="btns"><button type="button" data-goto="${esc(r[I.id])}">보기</button><button class="no" type="button" data-hide="${esc(r[I.id])}">지도에서 숨기기</button></div></div>`).join('')
     : '<div class="empty">없습니다.</div>';
+}
+async function renderLog() {
+  let d; try { d = await call('accessLog', 50); } catch (e) { $('logBox').innerHTML = `<p>${esc(e.message)}</p>`; return; }
+  $('logBox').innerHTML = `<p><b>오늘 ${d.today.toLocaleString()}명</b> · 최근 7일 ${d.week.toLocaleString()}명 접속 <span class="small">(전체 기록은 시트 '접속기록')</span></p>` +
+    (d.rows.length ? '<div class="loglist">' + d.rows.map(r => `<p><b>${esc(r[0])}</b> ${esc(r[2] || '-')} (${esc(r[1])}) · <span class="${r[3] === '로그인 실패' ? 'lab r' : ''}">${esc(r[3])}</span><br><span class="small">${esc([r[4], r[5], r[6]].filter(Boolean).join(' · '))}</span></p>`).join('') + '</div>' : '<p>아직 기록이 없습니다.</p>');
 }
 async function renderGeo(st) {
   try { st = st || await call('geoStatus'); } catch (e) { $('geoBox').innerHTML = `<p>${esc(e.message)}</p>`; return; }
@@ -1558,7 +1608,12 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('sh
 $('loginBtn').onclick = doLogin;
 $('nameInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) doLogin(); };
 $('logoutBtn').onclick = doLogout;
-$('nav').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { window.scrollTo(0, 0); show(b.dataset.tab); } };
+$('nav').onclick = (e) => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  const go = () => { window.scrollTo(0, 0); show(b.dataset.tab); };
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (document.startViewTransition && !still && b.dataset.tab !== S.tab) document.startViewTransition(go); else go();
+};
 $('q').oninput = debounce(() => { S.q = $('q').value.trim(); S.more = false; drawMarkers(); }, 250);
 $('chips').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1589,7 +1644,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
   S.token = load('wc.token', '');
   loadCache();
   show('map');
-  refresh(true).then(() => locateMe(true));
+  refresh(true).then(() => { locateMe(true); if (S.token && !IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); });
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
 })();
 </script>
@@ -1637,6 +1692,8 @@ var Mock = (() => {
         const cat = e.cat || r.cat; db.m.push(['M' + Date.now().toString().slice(-6), e.name || r.name, cat, e.addr || r.addr, lat, lng, 'R', 1, 0, '', (CATS.find(c => c[0] === cat) || [])[1] || '기타', 0]); r.status = '승인'; keep(); return { ver }; }
       if (fn === 'reject') { const r = db.rec.find(x => x.id === args[0]); r.status = '반려'; r.reason = args[1]; keep(); return { ok: true }; }
       if (fn === 'addr') return '서울 중구 세종대로 110 (예시)';
+      if (fn === 'hello') return true;
+      if (fn === 'accessLog') return { today: 2, week: 5, rows: [['12-06 09:12', '1001', '홍길동', '앱 열기', 'iPhone', 'iOS 18.1', 'Safari'], ['12-06 08:55', '1002', '김복지', '로그인', 'SM-S928N', 'Android 14', 'Chrome'], ['12-05 18:20', '1009', '', '로그인 실패', 'PC', 'Windows', 'Edge']] };
       if (fn === 'geoStatus' || fn === 'geoKey' || fn === 'geoStart' || fn === 'geoStop') {
         if (fn === 'geoKey') db.key = 1; if (fn === 'geoStart') db.run = 1; if (fn === 'geoStop') db.run = 0; keep();
         return { cnt: { 확정: db.m.length, 추정: 0, 실패: 0, 미처리: 0 }, hasKey: !!db.key, running: !!db.run }; }
