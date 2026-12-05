@@ -1369,7 +1369,7 @@ async function doVote(r, ok) {
 /* 온라인 사용처 */
 function renderOn() {
   const on = S.on || [], kinds = [['', '전체'], ['쇼핑몰', '쇼핑몰'], ['예매', '교통 예매']];
-  $('onChips').innerHTML = kinds.map(([v, t]) => `<button class="chip${(S.onKind || '') === v ? ' on' : ''}" data-onkind="${v}" type="button" aria-pressed="${(S.onKind || '') === v}">${t}${v ? '' : ` ${on.length.toLocaleString()}`}</button>`).join('');
+  $('onChips').innerHTML = kinds.map(([v, t]) => `<button class="chip${(S.onKind || '') === v ? ' on' : ''}" data-onkind="${v}" type="button" aria-pressed="${(S.onKind || '') === v}">${t}</button>`).join('');
   const q = norm($('onQ').value), cq = /[ㄱ-ㅎ]/.test(q) ? cho(q) : '';
   const rows = on.filter(r => (!S.onKind || r[1] === S.onKind) && (!q || norm(r[0] + r[3]).includes(q) || (cq && cho(r[0]).includes(cq))));
   if (!on.length) { $('onList').innerHTML = '<div class="empty">아직 등록된 온라인 사용처가 없습니다.</div>'; return; }
@@ -1389,11 +1389,11 @@ function renderCats() {
   rows.forEach(c => {
     if (c[1] !== g) {
       g = c[1];
-      html += `<div class="grp"><span class="gi">${icon(g) || ''}</span><span class="gt">${esc(g)}</span>${GCNT[g] ? `<button type="button" data-showgrp="${esc(g)}">지도 ${GCNT[g].toLocaleString()}곳</button>` : ''}</div>`;
+      html += `<div class="grp"><span class="gi">${icon(g) || ''}</span><span class="gt">${esc(g)}</span>${GCNT[g] ? `<button type="button" data-showgrp="${esc(g)}">지도에서 보기</button>` : ''}</div>`;
     }
     html += `<div class="cat"><span><b>${esc(c[0])}</b>${c[2] ? `<small>${esc(c[2])}</small>` : ''}</span></div>`;
   });
-  $('catList').innerHTML = `<p class="tip catinfo"><span class="tp">TIP</span><span>아래 <b>${S.cats.length}개 업종</b>으로 등록된 가게면 어디서나 결제돼요. 지도에는 <b>복지카드 사용처와 카드사에 개별 등록된 가맹점${S.total ? ' ' + S.total.toLocaleString() + '곳' : ''}</b>을 보여 줘요.</span></p>` + html;
+  $('catList').innerHTML = html;
 }
 
 /* 추천하기 */
