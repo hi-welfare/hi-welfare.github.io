@@ -1435,8 +1435,9 @@ async function renderAdmin() {
 async function renderGeo(st) {
   try { st = st || await call('geoStatus'); } catch (e) { $('geoBox').innerHTML = `<p>${esc(e.message)}</p>`; return; }
   const c = st.cnt || {}, n = k => (c[k] || 0).toLocaleString();
-  $('geoBox').innerHTML = `<p>확정 ${n('확정')} · 추정 ${n('추정')} · 실패 ${n('실패')} · 남음 ${n('미처리')}</p>
+  $('geoBox').innerHTML = `<p>확정 ${n('확정')} · 추정 ${n('추정')} · 실패 ${n('실패')} · 남음 ${n('미처리')}${Object.keys(c).some(k => /^오류/.test(k)) ? ` · 오류 ${Object.keys(c).filter(k => /^오류/.test(k)).reduce((t, k) => t + c[k], 0).toLocaleString()}(다시 시작하면 재시도)` : ''}</p>
     <p>카카오 키: ${st.hasKey ? '등록됨' : '<b>없음</b>'} · ${st.running ? '채우는 중(5분마다 이어서)' : '멈춤'}</p>
+    ${st.err ? `<div class="memo">카카오가 거절했습니다: ${esc(st.err)}<br>카카오 개발자 사이트에서 앱의 [카카오맵] 사용 설정을 켰는지 확인한 뒤 다시 [채우기 시작]을 누르세요.</div>` : ''}
     <label class="lb" for="geoKeyIn">카카오 REST API 키</label>
     <input class="field" id="geoKeyIn" type="password" autocomplete="off" placeholder="${st.hasKey ? '바꿀 때만 입력' : '32자리 키 붙여넣기'}">
     <div class="btns"><button type="button" data-geo="key">키 저장</button>${st.running ? '<button class="no" type="button" data-geo="stop">멈추기</button>' : '<button class="ok" type="button" data-geo="start">채우기 시작</button>'}<button type="button" data-geo="reload">새로고침</button></div>`;
