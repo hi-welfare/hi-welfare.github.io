@@ -170,6 +170,7 @@
   .acg { margin-top: 12px; } .acg b { display: block; font: 800 15px/1.4 var(--font); color: var(--navy); margin-bottom: 4px; } .acg b small { color: var(--slate); font-weight: 500; }
   .acg span { display: inline-block; margin: 0 6px 6px 0; padding: 4px 9px; border-radius: 8px; background: var(--or-t1); font: 13px/1.3 var(--plain); color: var(--ink); }
   .acg span small { margin-left: 4px; color: var(--slate); font-size: 11px; }
+  .ghost.danger { margin-top: 6px; border-color: var(--or-ink); color: var(--or-ink); }
   .grp { display: flex; align-items: center; gap: 10px; margin: 22px 2px 8px; }
   .grp .gi { width: 40px; height: 40px; border-radius: 12px; background: var(--or-t1); border: 2px solid var(--or-t2); display: grid; place-items: center; flex: none; }
   .grp .gi svg { width: 28px; height: 28px; }
@@ -1094,6 +1095,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <details class="pend allcat"><summary id="allCatSum">펼쳐 보기</summary><div id="allCat"></div></details>
   <div class="sec">최근 접속 기록</div>
   <div class="pend" id="logBox"><p>불러오는 중…</p></div>
+  <div class="sec">보안</div>
+  <div class="pend"><p>같은 사번으로 5번 틀리면 30분 동안 로그인이 잠겨요.</p><p>유출이 의심되면 모든 기기를 로그아웃시키세요. 직원은 사번·이름으로 다시 로그인하면 됩니다.</p><button class="ghost danger" id="logoutAllBtn" type="button">전체 강제 로그아웃</button></div>
 </section>
 
 <nav class="nav" id="nav" hidden><div class="wrap">
@@ -1694,6 +1697,11 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('sh
 $('loginBtn').onclick = doLogin;
 $('nameInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) doLogin(); };
 $('logoutBtn').onclick = doLogout;
+$('logoutAllBtn').onclick = async () => {
+  if (!(await dialog('지금 로그인된 모든 직원(나 포함)이 로그아웃됩니다.\n진행할까요?', { ok: '전체 로그아웃' }))) return;
+  try { await call('logoutAll'); try { localStorage.removeItem(CACHE_KEY); } catch (_) {} S.m = []; needLogin(); toast('모든 기기를 로그아웃했습니다. 다시 로그인하세요.'); }
+  catch (e) { toast('실패: ' + e.message); }
+};
 $('nav').onclick = (e) => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   const go = () => { window.scrollTo(0, 0); show(b.dataset.tab); };
@@ -1725,8 +1733,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 /* ---------- 시작 ---------- */
 (function start() {
   if (!HAS_GAS) fetch('Font.html').then(r => r.ok ? r.text() : '').then(h => { if (h && /@font-face/.test(h)) document.head.insertAdjacentHTML('beforeend', h); }).catch(() => {});
-  if (IS_DEMO) $('demoSlot').innerHTML = '<div class="demo">미리보기 · 예시 데이터(실제 가맹점 아님) · 시험 로그인 1001 홍길동(관리자) / 1002 김복지<button id="demoReset" type="button">처음 상태로</button></div>';
-  if ($('demoReset')) $('demoReset').onclick = () => { Mock.reset(); location.reload(); };
+  
   S.token = load('wc.token', '');
   loadCache();
   show('map');
@@ -1736,58 +1743,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 </script>
 
 <script>
-/* ---------- 미리보기용 가짜 서버 (Apps Script·Netlify가 아닐 때만 씀) ---------- */
-var Mock = (() => {
-  const CATS = [["이륜차판매","자동차판매",""],["자동차부품점","자동차관련산업",""],["자동차정비","자동차관련산업",""],["렌터카","교통/화물",""],["항공사","교통/화물",""],["철도","교통/화물",""],["여객선","교통/화물",""],["고속버스","교통/화물",""],["특1급호텔","숙박",""],["특2급호텔","숙박",""],["1급관광호텔","숙박",""],["2급관광호텔","숙박",""],["콘도,유스호스텔","숙박",""],["기타숙박업","숙박",""],["기타입장료","레져/스포츠",""],["여행사","레져/스포츠",""],["스포츠/레져용품점","레져/스포츠",""],["골프연습장","레져/스포츠",""],["테니스장","레져/스포츠",""],["볼링장","레져/스포츠",""],["스키장","레져/스포츠",""],["수영장","레져/스포츠",""],["헬스장","레져/스포츠",""],["테마파크","레져/스포츠",""],["기타레저스포츠","레져/스포츠",""],["골프장","레져/스포츠",""],["영화관/공연관","레져/스포츠",""],["제과점","일반요식",""],["커피숍","일반요식",""],["패스트푸드","일반요식",""],["초중고등학교","학교/학원",""],["기타교육기관","학교/학원",""],["도서관/독서실","학교/학원",""],["입시학원","학교/학원",""],["외국어학원","학교/학원",""],["자동차학원","학교/학원",""],["컴퓨터학원","학교/학원",""],["유치원","학교/학원",""],["기타학원","학교/학원",""],["화방/표구사","교자재",""],["서점","교자재",""],["기타잡지출판","교자재",""],["종합병원","병원",""],["한방병원","병원",""],["의원","병원",""],["치과의원","병원",""],["한의원","병원",""],["건강진단,연구소","병원",""],["약국/제약회사","병원",""],["동물병원","병원",""],["기타의료관련서비스","병원",""],["성형외과","병원",""],["피부과","병원",""],["안과","병원",""],["소아청소년과","병원",""],["산부인과","병원",""],["노인요양병원","병원",""],["맞춤의류","의류",""],["브랜드대리점","의류",""],["일반의류점","의류",""],["내의판매점","의류",""],["옷감판매점","의류",""],["유아아동복","의류",""],["기타의류","의류",""],["Y셔츠","의류",""],["안경","제화/잡화",""],["피아노","가정서비스",""],["음반","가정서비스",""],["악기점","가정서비스",""],["이용원","이미용",""],["미용실","이미용",""],["온천/사우나","이미용",""]]; // 실제 업종 목록(업종.csv). 가맹점은 예시
-  const KINDS = [['커피전문점', '일반요식'], ['제과,베이커리', '일반요식'], ['패밀리레스토랑', '음식점'], ['호텔', '숙박'], ['콘도,리조트', '숙박'],
-    ['골프연습장', '레져/스포츠'], ['영화관', '레져/스포츠'], ['서점', '교자재'], ['입시학원', '학교/학원'], ['안경점', '제화/잡화'],
-    ['치과', '병원'], ['약국', '병원'], ['미용실', '이미용'], ['아동복', '의류'], ['자동차정비', '자동차관련산업'], ['여행사', '레져/스포츠'], ['문화시설', '기타']];
-  const AREAS = [['서울 종로구', 37.571, 126.977], ['서울 강남구', 37.498, 127.028], ['서울 영등포구', 37.521, 126.924], ['경기 성남시', 37.394, 127.111],
-    ['인천 연수구', 37.410, 126.678], ['대전 서구', 36.351, 127.385], ['대구 중구', 35.869, 128.596], ['부산 해운대구', 35.163, 129.163], ['광주 서구', 35.152, 126.890], ['제주 제주시', 33.499, 126.531]];
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const fresh = () => {
-    const m = []; let n = 1;
-    AREAS.forEach(([a, la, ln]) => { for (let i = 0; i < 14; i++) { const k = KINDS[Math.floor(rnd() * KINDS.length)];
-      m.push(['M' + String(n).padStart(4, '0'), `예시 가맹점 ${String(n).padStart(3, '0')}`, k[0], `${a} 예시로 ${Math.floor(rnd() * 200) + 1}`,
-        +(la + (rnd() - .5) * .05).toFixed(6), +(ln + (rnd() - .5) * .06).toFixed(6), rnd() < .15 ? 'R' : 'C', Math.floor(rnd() * 4), rnd() < .1 ? 3 : 0, '', k[1], rnd() < .2 ? 1 : 0]); n++; } });
-    return { m, rec: [{ id: 'R0000001', name: '예시 추천 필라테스', addr: '서울 종로구 예시로 12', cat: '헬스장', lat: 37.5725, lng: 126.982, date: '2026-12-01', memo: '현장 결제됨', who: '김복지', emp: '1002', status: '대기', reason: '' }] };
-  };
-  let db; try { db = JSON.parse(localStorage.getItem('wc.mock2')) || fresh(); } catch (e) { db = fresh(); }
-  let ver = String(Date.now());
-  const keep = () => { try { localStorage.setItem('wc.mock2', JSON.stringify(db)); } catch (e) {} ver = String(Date.now()); };
-  const USERS = { '1001': { n: '홍길동', a: true }, '1002': { n: '김복지', a: false } };
-  const who = (t) => { const e = String(t || '').replace('demo-', ''); if (!USERS[e]) throw new Error('LOGIN:로그인이 필요합니다.'); return Object.assign({ e }, USERS[e]); };
-  const voted = {};
-  return {
-    reset() { localStorage.removeItem('wc.mock2'); localStorage.removeItem('wc.token'); localStorage.removeItem('wc2.data.demo'); },
-    rpc(fn, args, token) {
-      if (fn === 'login') { const u = USERS[String(args[0]).trim()]; if (!u || u.n !== String(args[1]).trim()) throw new Error('사번 또는 이름이 맞지 않습니다. 복리후생 담당자에게 문의하세요.'); return { token: 'demo-' + String(args[0]).trim(), name: u.n, admin: u.a }; }
-      const me = who(token);
-      const pend = db.rec.filter(r => r.status === '대기');
-      if (fn === 'getData') { const h = { ver, me: me.n, admin: me.a, pend: me.a ? pend.length : 0, notice: '지도는 참고용입니다. 같은 가게라도 카드사 등록 업종에 따라 결제가 안 될 수 있습니다.' };
-        return args[0] === ver ? Object.assign(h, { same: true }) : Object.assign(h, { m: JSON.parse(JSON.stringify(db.m)), cats: CATS, total: db.m.length, on: [['예시 온라인서점', '쇼핑몰', 'PG쇼핑몰', '이니시스', 120], ['예시 드러그스토어몰', '쇼핑몰', 'PG쇼핑몰', 'KSNET', 85], ['철도승차권', '예매', '철도', '', 300]] }); }
-      if (fn === 'vote') { const k = me.e + args[0]; if (voted[k]) throw new Error('오늘은 이미 이 가게에 남기셨습니다. 고맙습니다.'); voted[k] = 1;
-        const r = db.m.find(x => x[0] === args[0]); if (args[1]) r[7]++; else r[8]++; r[9] = new Date().toISOString().slice(0, 10); keep(); return { ver, ok: r[7], no: r[8], last: r[9] }; }
-      if (fn === 'recommend') { const p = args[0]; const id = 'R' + Date.now().toString().slice(-7);
-        db.rec.push({ id, name: p.name, addr: p.addr, cat: p.cat, lat: +p.lat || 0, lng: +p.lng || 0, date: p.date, memo: p.memo, who: me.n, emp: me.e, status: '대기', reason: '' }); keep(); return { id }; }
-      if (fn === 'myRecs') return db.rec.filter(r => r.emp === me.e).map(r => ({ id: r.id, name: r.name, addr: r.addr, cat: r.cat, status: r.status, reason: r.reason })).reverse();
-      if (!me.a) throw new Error('관리자만 할 수 있습니다.');
-      if (fn === 'pending') return pend.map(r => Object.assign({}, r));
-      if (fn === 'approve') { const r = db.rec.find(x => x.id === args[0]); const e = args[1] || {};
-        const lat = r.lat || 37.57 + (Math.random() - .5) * .02, lng = r.lng || 126.98 + (Math.random() - .5) * .02;
-        const cat = e.cat || r.cat; db.m.push(['M' + Date.now().toString().slice(-6), e.name || r.name, cat, e.addr || r.addr, lat, lng, 'R', 1, 0, '', (CATS.find(c => c[0] === cat) || [])[1] || '기타', 0]); r.status = '승인'; keep(); return { ver }; }
-      if (fn === 'reject') { const r = db.rec.find(x => x.id === args[0]); r.status = '반려'; r.reason = args[1]; keep(); return { ok: true }; }
-      if (fn === 'addr') return '서울 중구 세종대로 110 (예시)';
-      if (fn === 'hello') return true;
-      if (fn === 'accessLog') return { today: 2, week: 5, rows: [['12-06 09:12', '1001', '홍길동', '앱 열기', 'iPhone', 'iOS 18.1', 'Safari'], ['12-06 08:55', '1002', '김복지', '로그인', 'SM-S928N', 'Android 14', 'Chrome'], ['12-05 18:20', '1009', '', '로그인 실패', 'PC', 'Windows', 'Edge']] };
-      if (fn === 'geoStatus' || fn === 'geoKey' || fn === 'geoStart' || fn === 'geoStop') {
-        if (fn === 'geoKey') db.key = 1; if (fn === 'geoStart') db.run = 1; if (fn === 'geoStop') db.run = 0; keep();
-        return { cnt: { 확정: db.m.length, 추정: 0, 실패: 0, 미처리: 0 }, hasKey: !!db.key, running: !!db.run }; }
-      if (fn === 'setHidden') { db.m = db.m.filter(x => x[0] !== args[0]); keep(); return { ver }; }
-      throw new Error('알 수 없는 요청');
-    },
-  };
-})();
+
 </script>
 </body>
 </html>
