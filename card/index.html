@@ -1337,7 +1337,7 @@ function makeMap(el, opt = {}) {
       const s0 = sw.getLat() - dy, n0 = ne.getLat() + dy, w0 = sw.getLng() - dx, e0 = ne.getLng() + dx;
       const inb = [];
       for (const r of pts) { const la = r[I.lat], ln = r[I.lng]; if (la >= s0 && la <= n0 && ln >= w0 && ln <= e0) inb.push(r); }
-      const pin = (r) => { const mk = new K.Marker({ map, position: new K.LatLng(r[I.lat], r[I.lng]), image: img.C, title: r[I.name] }); K.event.addListener(mk, 'click', () => tap && tap(r)); shown.push(mk); };
+      const pin = (r) => { const mk = new K.Marker({ map, position: new K.LatLng(r[I.lat], r[I.lng]), image: (S.admin && img[r[I.src]]) || img.C, title: r[I.name] }); K.event.addListener(mk, 'click', () => tap && tap(r)); shown.push(mk); };
       if (inb.length <= MAX_PINS && map.getLevel() <= 5) { inb.forEach(pin); return; }
       const cols = Math.max(1, Math.round(el.clientWidth / CELL)), cw = (ne.getLng() - sw.getLng()) / cols;
       const ch = (ne.getLat() - sw.getLat()) / Math.max(1, Math.round(el.clientHeight / CELL)), cells = new Map();
@@ -1389,7 +1389,7 @@ function makeMap(el, opt = {}) {
   return {
     setPoints(rows, onTap) {
       cl.clearLayers();
-      cl.addLayers(rows.map(r => L.marker([r[I.lat], r[I.lng]], { icon: img.C, title: r[I.name] }).on('click', () => onTap(r))));
+      cl.addLayers(rows.map(r => L.marker([r[I.lat], r[I.lng]], { icon: (S.admin && img[r[I.src]]) || img.C, title: r[I.name] }).on('click', () => onTap(r))));
     },
     pan(lat, lng, z) { if (z) map.setView([lat, lng], ZOOM[z][1]); else map.panTo([lat, lng]); },
     bounds() { const b = map.getBounds(); return { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }; },
@@ -1490,7 +1490,7 @@ function renderList() {
   if (!S.mode) { $('list').innerHTML = '<div class="empty">주변 사용처를 불러오는 중입니다.</div>'; return; }
   if (!list.length) { $('list').innerHTML = `<div class="empty">${S.mode === 'search' ? '검색 결과가 없습니다. 다른 말로 찾아보거나 분류를 전체로 바꿔 보세요.' : S.mode === 'near' ? '반경 2km 안에 사용처가 없습니다. 지도를 옮긴 뒤 \'이 지역에서 다시 찾기\'를 눌러 보세요.' : '이 화면에는 사용처가 없습니다. 지도를 옮기거나 넓혀 보세요.'}</div>`; return; }
   $('list').innerHTML = list.slice(0, lim).map(([r, k]) => `<button class="item" type="button" data-id="${esc(r[I.id])}">
-      <span class="t"><b>${esc(r[I.name])}</b><small>${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}${esc(r[I.cat] || r[I.grp])} · ${esc(r[I.addr])}</small></span>
+      <span class="t"><b>${esc(r[I.name])}</b><small>${S.admin && r[I.src] === 'R' ? '<span class="lab r">직원 추천</span>' : ''}${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}${esc(r[I.cat] || r[I.grp])} · ${esc(r[I.addr])}</small></span>
       <span class="d">${fmtKm(k)}${r[I.ok] ? `<small>결제됨 ${r[I.ok]}</small>` : ''}</span></button>`).join('') +
     (list.length > lim ? `<button class="more" id="moreBtn" type="button">더 보기 (${(list.length - lim).toLocaleString()}곳 더)</button>` : '');
 }
@@ -1501,7 +1501,7 @@ function openShop(r) {
   if (!r) return;
   const ref = S.myPos;
   const nm = encodeURIComponent(r[I.name]);
-  sheet(`<div><span class="lab k">${esc(r._g || '기타')}</span>${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}</div>
+  sheet(`<div>${S.admin ? '<span class="lab ' + (r[I.src] === 'R' ? 'r">직원 추천' : 'c">' + (r[I.src] === 'U' ? '매출내역' : '카드사 등록')) + '</span>' : ''}<span class="lab k">${esc(r._g || '기타')}</span>${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}</div>
     <h3>${esc(r[I.name])}</h3>
     <p class="addr">${esc(r[I.addr])}${ref ? ' · ' + fmtKm(dist(ref[0], ref[1], r[I.lat], r[I.lng])) : ''}${r[I.cat] ? '<br>장소 분류: ' + esc(r[I.cat]) : ''}</p>
     ${r[I.ax] ? '<p class="tip"><span class="tp">TIP</span><span>카드사 가맹점 이름으로 찾은 위치라 <b>다른 지점일 수 있어요</b>. 결제해 보셨다면 결과를 남겨 주세요.</span></p>' : ''}
