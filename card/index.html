@@ -1273,7 +1273,6 @@ async function loadRows(fn, arg, mode) {
     if (d.wide) { S.busy = false; setListNote(''); $('areaBtn').hidden = false; toast('지도를 조금 더 확대한 뒤 다시 찾아 주세요.'); return; }
     S.m = d.rows || []; S.capped = !!d.capped; S.mode = mode; S.box = d.box || null; S.more = false;
     buildIndex(); drawMarkers(); $('areaBtn').hidden = true;
-    setTimeout(() => { S.view0 = MAP ? MAP.bounds() : null; }, 700); // 지도 이동(pan)이 끝난 뒤 기준 화면을 잡는다
   } catch (e) { toast(e.message); setListNote(''); }
   finally { S.busy = false; }
 }
@@ -1285,15 +1284,10 @@ function runSearch() {
 }
 function reloadView() { return S.mode === 'search' ? runSearch() : S.mode === 'near' && !MAP ? loadNear(CENTER[0], CENTER[1]) : loadArea(); }
 function setListNote(t) { const e = $('listSub'); if (e && t) e.textContent = t; }
-/** 불러온 뒤 지도를 옮기거나 확대·축소하면 '이 지역에서 다시 찾기'를 보여 준다(네이버·카카오 지도와 같은 방식) */
-function checkMoved() {
-  if (!MAP || S.busy || S.mode === 'search' || !S.token) { $('areaBtn').hidden = true; return; }
-  const b = MAP.bounds(), v = S.view0;
-  if (!v) { $('areaBtn').hidden = false; return; }
-  const h = v.n - v.s, w = v.e - v.w;
-  const moved = Math.abs((b.n + b.s) / 2 - (v.n + v.s) / 2) > h * 0.12 || Math.abs((b.e + b.w) / 2 - (v.e + v.w) / 2) > w * 0.12
-    || Math.abs((b.n - b.s) / h - 1) > 0.2;
-  $('areaBtn').hidden = !moved;
+/** 지도를 손으로 옮기거나 확대·축소하면 '이 지역에서 다시 찾기'를 보여 준다(네이버·카카오 지도와 같은 방식) */
+function showAreaBtn() {
+  if (!S.token || S.busy || S.mode === 'search') return;
+  $('areaBtn').hidden = false;
 }
 
 /* ---------- 거리 ---------- */
@@ -1363,6 +1357,7 @@ function makeMap(el, opt = {}) {
     };
     K.event.addListener(map, 'idle', draw);
     if (opt.onMove) K.event.addListener(map, 'idle', opt.onMove);
+    if (opt.onUser) { K.event.addListener(map, 'dragend', opt.onUser); K.event.addListener(map, 'zoom_changed', opt.onUser); } // 손으로 옮기거나 확대·축소했을 때
     if (opt.onClick) K.event.addListener(map, 'click', (e) => opt.onClick(e.latLng.getLat(), e.latLng.getLng()));
     return {
       setPoints(rows, onTap) { pts = rows; tap = onTap; draw(); },
@@ -1389,6 +1384,7 @@ function makeMap(el, opt = {}) {
   const img = { C: icon('#00205B'), R: icon('#FF7F32'), me: L.icon({ iconUrl: DOT, iconSize: [22, 22], iconAnchor: [11, 11] }) };
   let me = null, pin = null;
   if (opt.onMove) map.on('moveend', opt.onMove);
+  if (opt.onUser) map.on('dragend zoomend', opt.onUser);
   if (opt.onClick) map.on('click', (e) => opt.onClick(e.latlng.lat, e.latlng.lng));
   return {
     setPoints(rows, onTap) {
@@ -1413,7 +1409,7 @@ async function ensureMap() {
   if (MAP) return MAP;
   try {
     await mapReady();
-    MAP = makeMap($('map'), { cluster: true, onMove: debounce(() => { renderList(); checkMoved(); }, 200),
+    MAP = makeMap($('map'), { cluster: true, onMove: debounce(renderList, 200), onUser: showAreaBtn,
       onTiles: (ok) => { $('mapbox').classList.toggle('notile', !ok); $('tileNote').hidden = ok; } });
     drawMarkers();
   } catch (e) {
