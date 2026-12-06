@@ -1272,7 +1272,8 @@ async function loadRows(fn, arg, mode) {
     const d = await call(fn, Object.assign(arg, grpArg()));
     if (d.wide) { S.busy = false; setListNote(''); $('areaBtn').hidden = false; toast('지도를 조금 더 확대한 뒤 다시 찾아 주세요.'); return; }
     S.m = d.rows || []; S.capped = !!d.capped; S.mode = mode; S.box = d.box || null; S.more = false;
-    buildIndex(); drawMarkers(); setTimeout(checkMoved, 400);
+    buildIndex(); drawMarkers(); $('areaBtn').hidden = true;
+    setTimeout(() => { S.view0 = MAP ? MAP.bounds() : null; }, 700); // 지도 이동(pan)이 끝난 뒤 기준 화면을 잡는다
   } catch (e) { toast(e.message); setListNote(''); }
   finally { S.busy = false; }
 }
@@ -1284,12 +1285,15 @@ function runSearch() {
 }
 function reloadView() { return S.mode === 'search' ? runSearch() : S.mode === 'near' && !MAP ? loadNear(CENTER[0], CENTER[1]) : loadArea(); }
 function setListNote(t) { const e = $('listSub'); if (e && t) e.textContent = t; }
-/** 지도를 불러온 범위 밖으로 옮기면 '이 지역에서 다시 찾기'를 보여 준다 */
+/** 불러온 뒤 지도를 옮기거나 확대·축소하면 '이 지역에서 다시 찾기'를 보여 준다(네이버·카카오 지도와 같은 방식) */
 function checkMoved() {
   if (!MAP || S.busy || S.mode === 'search' || !S.token) { $('areaBtn').hidden = true; return; }
-  const b = MAP.bounds(), x = S.box;
-  const out = !x || b.s < x.s - 1e-4 || b.n > x.n + 1e-4 || b.w < x.w - 1e-4 || b.e > x.e + 1e-4;
-  $('areaBtn').hidden = !out;
+  const b = MAP.bounds(), v = S.view0;
+  if (!v) { $('areaBtn').hidden = false; return; }
+  const h = v.n - v.s, w = v.e - v.w;
+  const moved = Math.abs((b.n + b.s) / 2 - (v.n + v.s) / 2) > h * 0.12 || Math.abs((b.e + b.w) / 2 - (v.e + v.w) / 2) > w * 0.12
+    || Math.abs((b.n - b.s) / h - 1) > 0.2;
+  $('areaBtn').hidden = !moved;
 }
 
 /* ---------- 거리 ---------- */
