@@ -101,6 +101,8 @@
   .chip.on { background: var(--or-t2); border-color: var(--or); color: var(--navy); box-shadow: inset 0 0 0 1px var(--or); }
   .notice { margin-top: 10px; }
   .mapbox { position: relative; height: 50vh; min-height: 300px; max-height: 600px; background: #EFEAE1; border-block: 1px solid var(--line); }
+  .areabtn { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 450; border: 0; border-radius: 999px; background: var(--navy); color: #fff; font: 800 14px/1 var(--font); padding: 11px 18px; box-shadow: 0 4px 14px rgba(0,32,91,.3); }
+  .areabtn[hidden] { display: none; }
   .mapbox.notile { background-color: #F3EEE5; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 40px 40px; }
   #map { position: absolute; inset: 0; }
   .mapbox.notile #map .leaflet-container, .mapbox.notile #map { background: transparent; }
@@ -991,6 +993,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <div class="tilenote" id="tileNote" hidden>미리보기라 지도 바탕은 빠져 있어요</div>
     <div class="legend"><span><i style="background:#00205B"></i>카드사 등록</span><span><i style="background:#FF7F32"></i>직원 추천</span></div>
     <div class="mapbtns"><button class="mapbtn" id="meBtn" type="button">내 위치</button></div>
+    <button class="areabtn" id="areaBtn" type="button" hidden>이 지역에서 다시 찾기</button>
     <div class="mewhere" id="meWhere" hidden></div>
   </div>
   <div class="wrap">
@@ -1129,7 +1132,8 @@ const ICONS = {"교육":"<svg width=\"200\" height=\"200\" viewBox=\"0 0 200 200
 const CENTER = [37.5710, 126.9769]; // 처음 위치: 광화문 일대
 
 const S = { m: [], cats: [], total: 0, ver: null, token: '', me: '', admin: false, pend: 0, notice: '',
-  tab: 'map', q: '', grp: '', cat: '', myPos: null, loading: false, more: false, pickPos: null };
+  tab: 'map', q: '', grp: '', cat: '', myPos: null, loading: false, more: false, pickPos: null,
+  mode: '', box: null, capped: false, busy: false };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
@@ -1183,18 +1187,20 @@ async function doLogin() {
     const r = await call('login', emp, nm, await clientInfo());
     S.token = r.token || ''; save('wc.token', S.token);
     $('empInput').value = ''; $('nameInput').value = '';
-    S.ver = null; show('map'); await refresh(true);
+    S.ver = null; S.mode = ''; show('map'); await refresh(true); if (S.token) { loadNear(...(S.myPos || CENTER)); locateMe(true); }
   } catch (e) { $('loginErr').textContent = e.message; }
   finally { $('loginBtn').disabled = false; }
 }
 async function doLogout() {
   if (!(await dialog('로그아웃할까요?', { ok: '로그아웃' }))) return;
   try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
-  S.m = []; needLogin();
+  S.m = []; S.mode = ''; needLogin();
 }
 
 /* ---------- 데이터 ---------- */
-const CACHE_KEY = 'wc2.data.' + (USE_API ? 'live' : HAS_GAS ? 'gas' : 'demo');
+// 사용처 목록은 폰에 저장하지 않는다(업종·온라인 목록만). 예전 버전이 남긴 전체 목록은 지운다.
+const CACHE_KEY = 'wc3.head.' + (USE_API ? 'live' : HAS_GAS ? 'gas' : 'demo');
+try { ['wc2.data.live', 'wc2.data.gas', 'wc2.data.demo'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
 async function refresh(force) {
   if (S.loading || !S.token && $('vLogin').hidden === false) return;
   S.loading = true;
@@ -1202,9 +1208,9 @@ async function refresh(force) {
     const d = await call('getData', force ? null : S.ver);
     S.me = d.me || ''; S.admin = !!d.admin; S.pend = d.pend || 0; S.notice = d.notice || '';
     if (!d.same) {
-      S.m = d.m || []; S.cats = d.cats || []; S.total = d.total || 0; S.on = d.on || []; buildIndex();
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ver: d.ver, m: S.m, cats: S.cats, total: S.total, on: S.on })); } catch (e) {}
-      drawMarkers();
+      S.cats = d.cats || []; S.total = d.total || 0; S.on = d.on || [];
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ver: d.ver, cats: S.cats, total: S.total, on: S.on })); } catch (e) {}
+      if (S.mode) reloadView(); // 데이터가 바뀌었으면 지금 보던 지역을 다시 받는다
     }
     S.ver = d.ver;
     if (!$('vLogin').hidden) show('map');
@@ -1214,7 +1220,7 @@ async function refresh(force) {
   finally { S.loading = false; }
 }
 function loadCache() {
-  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.m)) { S.ver = c.ver || null; S.m = c.m; S.cats = c.cats || []; S.total = c.total || 0; S.on = c.on || []; buildIndex(); } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); if (c && Array.isArray(c.cats)) { S.ver = c.ver || null; S.cats = c.cats; S.total = c.total || 0; S.on = c.on || []; } } catch (e) {}
 }
 
 /* 업종 → 분류: 선택적복리후생 규정의 '사용가능 업종' 문구 기준 8개 묶음.
@@ -1232,11 +1238,10 @@ const RG = [
 const RG_BY_GRP = { '병원': '의료', '의류': '생활', '학교/학원': '교육', '교자재': '교육', '숙박': '여행·숙박', '교통/화물': '여행·숙박', '레져/스포츠': '운동', '일반요식': '외식', '이미용': '휴식·미용', '가정서비스': '문화', '제화/잡화': '문화', '자동차판매': '생활', '자동차관련산업': '생활' };
 const RG_BY_CAT = {}; RG.forEach(g => g[3].forEach(c => { RG_BY_CAT[c] = g[0]; }));
 const rgOf = (cat, grp) => RG_BY_CAT[cat] || RG_BY_GRP[grp] || '기타';
-let GRPS = [], GCNT = {};
+const GRPS = RG.map(g => g[0]); let GCNT = {};
 function buildIndex() {
   GCNT = {};
   S.m.forEach(r => { r._g = rgOf(r[I.cat], r[I.grp]); GCNT[r._g] = (GCNT[r._g] || 0) + 1; });
-  GRPS = RG.map(g => g[0]).filter(g => GCNT[g]).concat(GCNT['기타'] ? ['기타'] : []);
   S.m.forEach(r => { r._k = norm(r[I.name] + ' ' + r[I.addr] + ' ' + r[I.cat] + ' ' + r._g); r._c = cho(r[I.name]); });
 }
 const icon = (g) => ICONS[g] || '';
@@ -1252,7 +1257,39 @@ function match(r, q) {
   return /[ㄱ-ㅎ]/.test(nq) && r._c.includes(cho(nq));
 }
 function filtered() {
-  return S.m.filter(r => (!S.grp || r._g === S.grp) && match(r, S.q));
+  return S.m.filter(r => !S.grp || r._g === S.grp);
+}
+
+/* ---------- 지역·검색 불러오기(서버가 필요한 만큼만 보냄) ---------- */
+const NEAR_KM = 2, AREA_MAX = 300;
+function grpArg() {
+  return S.grp ? { g: S.grp, rbc: RG_BY_CAT, rbg: RG_BY_GRP } : {};
+}
+async function loadRows(fn, arg, mode) {
+  if (!S.token) return;
+  S.busy = true; $('areaBtn').hidden = true; setListNote('불러오는 중…');
+  try {
+    const d = await call(fn, Object.assign(arg, grpArg()));
+    if (d.wide) { S.busy = false; setListNote(''); $('areaBtn').hidden = false; toast('지도를 조금 더 확대한 뒤 다시 찾아 주세요.'); return; }
+    S.m = d.rows || []; S.capped = !!d.capped; S.mode = mode; S.box = d.box || null; S.more = false;
+    buildIndex(); drawMarkers(); setTimeout(checkMoved, 400);
+  } catch (e) { toast(e.message); setListNote(''); }
+  finally { S.busy = false; }
+}
+function loadNear(lat, lng) { return loadRows('near', { lat, lng }, 'near'); }
+function loadArea() { if (!MAP) return loadNear(CENTER[0], CENTER[1]); return loadRows('area', MAP.bounds(), 'area'); }
+function runSearch() {
+  const ref = S.myPos || (MAP ? MAP.center() : CENTER);
+  return loadRows('search', { q: S.q, lat: ref[0], lng: ref[1] }, 'search');
+}
+function reloadView() { return S.mode === 'search' ? runSearch() : S.mode === 'near' && !MAP ? loadNear(CENTER[0], CENTER[1]) : loadArea(); }
+function setListNote(t) { const e = $('listSub'); if (e && t) e.textContent = t; }
+/** 지도를 불러온 범위 밖으로 옮기면 '이 지역에서 다시 찾기'를 보여 준다 */
+function checkMoved() {
+  if (!MAP || S.busy || S.mode === 'search' || !S.token) { $('areaBtn').hidden = true; return; }
+  const b = MAP.bounds(), x = S.box;
+  const out = !x || b.s < x.s - 1e-4 || b.n > x.n + 1e-4 || b.w < x.w - 1e-4 || b.e > x.e + 1e-4;
+  $('areaBtn').hidden = !out;
 }
 
 /* ---------- 거리 ---------- */
@@ -1372,7 +1409,7 @@ async function ensureMap() {
   if (MAP) return MAP;
   try {
     await mapReady();
-    MAP = makeMap($('map'), { cluster: true, onMove: debounce(renderList, 200),
+    MAP = makeMap($('map'), { cluster: true, onMove: debounce(() => { renderList(); checkMoved(); }, 200),
       onTiles: (ok) => { $('mapbox').classList.toggle('notile', !ok); $('tileNote').hidden = ok; } });
     drawMarkers();
   } catch (e) {
@@ -1394,7 +1431,7 @@ function locateMe(silent) {
   navigator.geolocation.getCurrentPosition(p => {
     S.myPos = [p.coords.latitude, p.coords.longitude];
     if (MAP) { MAP.setMe(S.myPos[0], S.myPos[1], Math.min(p.coords.accuracy || 0, 1000)); MAP.pan(S.myPos[0], S.myPos[1], 'near'); }
-    renderList();
+    if (S.mode !== 'search') loadNear(S.myPos[0], S.myPos[1]); else renderList();
     showWhere(S.myPos[0], S.myPos[1]);
   }, () => { if (!silent) toast('위치 권한을 허용하면 내 주변을 보여 드립니다.'); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
 }
@@ -1442,15 +1479,16 @@ function renderList() {
   if (S.tab !== 'map') return;
   const rows = filtered();
   const ref = S.myPos || (MAP ? MAP.center() : CENTER);
-  let pool = rows, title = '이 화면의 사용처';
-  if (S.q) title = `'${S.q}' 검색 결과`;
+  let pool = rows, title = S.mode === 'near' ? '주변 사용처' : '이 지역 사용처';
+  if (S.mode === 'search') title = `'${S.q}' 검색 결과`;
   else if (MAP) { const b = MAP.bounds(); pool = rows.filter(r => r[I.lat] >= b.s && r[I.lat] <= b.n && r[I.lng] >= b.w && r[I.lng] <= b.e); }
   const list = pool.map(r => [r, dist(ref[0], ref[1], r[I.lat], r[I.lng])]).sort((a, b) => a[1] - b[1]);
   const lim = S.more ? 300 : LIST_MAX;
   $('listTitle').textContent = title;
-  $('listSub').textContent = `${list.length.toLocaleString()}곳` + (S.myPos ? ' · 내 위치에서 가까운 순' : ' · 지도 가운데서 가까운 순');
-  if (!S.m.length) { $('list').innerHTML = '<div class="empty">아직 등록된 사용처가 없습니다.</div>'; return; }
-  if (!list.length) { $('list').innerHTML = `<div class="empty">${S.q ? '검색 결과가 없습니다. 다른 말로 찾아보거나 분류를 전체로 바꿔 보세요.' : '이 화면에는 사용처가 없습니다. 지도를 넓혀 보세요.'}</div>`; return; }
+  $('listSub').textContent = (S.myPos ? '내 위치에서 가까운 순' : '지도 가운데서 가까운 순') +
+    (S.capped ? (S.mode === 'search' ? ' · 가까운 30곳만 보여요' : ' · 가까운 300곳만 보여요. 지도를 확대하면 더 정확해요') : '');
+  if (!S.mode) { $('list').innerHTML = '<div class="empty">주변 사용처를 불러오는 중입니다.</div>'; return; }
+  if (!list.length) { $('list').innerHTML = `<div class="empty">${S.mode === 'search' ? '검색 결과가 없습니다. 다른 말로 찾아보거나 분류를 전체로 바꿔 보세요.' : S.mode === 'near' ? '반경 2km 안에 사용처가 없습니다. 지도를 옮긴 뒤 \'이 지역에서 다시 찾기\'를 눌러 보세요.' : '이 화면에는 사용처가 없습니다. 지도를 옮기거나 넓혀 보세요.'}</div>`; return; }
   $('list').innerHTML = list.slice(0, lim).map(([r, k]) => `<button class="item${r[I.src] === 'R' ? ' r' : ''}" type="button" data-id="${esc(r[I.id])}">
       <span class="t"><b>${esc(r[I.name])}</b><small>${r[I.src] === 'R' ? '<span class="lab r">직원 추천</span>' : ''}${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}${esc(r[I.cat] || r[I.grp])} · ${esc(r[I.addr])}</small></span>
       <span class="d">${fmtKm(k)}${r[I.ok] ? `<small>결제됨 ${r[I.ok]}</small>` : ''}</span></button>`).join('') +
@@ -1519,7 +1557,7 @@ function renderCats() {
   const hit = (g) => !q || has(g[0] + g[1]) || S.cats.some(c => rgOf(c[0], c[1]) === g[0] && has(c[0]));
   const rows = RG.filter(hit);
   if (!rows.length) { $('catList').innerHTML = '<div class="empty">규정의 사용가능 업종에서 찾지 못했어요.<br>결제 영수증의 가맹점 업종을 확인해 주세요.</div>'; return; }
-  $('catList').innerHTML = rows.map(g => `<div class="rgc"><span class="gi">${icon(g[0])}</span><span class="t"><b>${esc(g[0])}</b><small>${esc(g[1])}</small>${g[2] ? `<span class="warn">${esc(g[2])}</span>` : ''}</span>${GCNT[g[0]] ? `<button type="button" data-showgrp="${esc(g[0])}">지도</button>` : ''}</div>`).join('');
+  $('catList').innerHTML = rows.map(g => `<div class="rgc"><span class="gi">${icon(g[0])}</span><span class="t"><b>${esc(g[0])}</b><small>${esc(g[1])}</small>${g[2] ? `<span class="warn">${esc(g[2])}</span>` : ''}</span><button type="button" data-showgrp="${esc(g[0])}">지도</button></div>`).join('');
 }
 
 /* 관리: 카드사 등록 업종 전체(규정 묶음별) */
@@ -1708,11 +1746,11 @@ $('nav').onclick = (e) => {
   const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (document.startViewTransition && !still && b.dataset.tab !== S.tab) document.startViewTransition(go); else go();
 };
-$('q').oninput = debounce(() => { S.q = $('q').value.trim(); S.more = false; drawMarkers(); }, 250);
+$('q').oninput = debounce(() => { const v = $('q').value.trim(); if (v === S.q) return; S.q = v; if (v.length >= 2 || /[ㄱ-ㅎ]/.test(v) && v.length >= 2) runSearch(); else if (!v && S.mode === 'search') loadArea(); }, 700);
 $('chips').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   S.grp = b.dataset.grp;
-  S.more = false; renderChips(); drawMarkers();
+  S.more = false; renderChips(); reloadView();
 };
 $('list').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1720,11 +1758,12 @@ $('list').onclick = (e) => {
   openShop(b.dataset.id);
 };
 $('meBtn').onclick = () => locateMe(false);
-$('qBtn').onclick = (e) => { e.preventDefault(); S.q = $('q').value.trim(); S.more = false; drawMarkers(); $('q').blur(); };
+$('qBtn').onclick = (e) => { e.preventDefault(); S.q = $('q').value.trim(); $('q').blur(); if (S.q) runSearch(); else loadArea(); };
+$('areaBtn').onclick = () => { S.q = ''; $('q').value = ''; loadArea(); };
 $('catQ').oninput = debounce(renderCats, 150);
 $('onQ').oninput = debounce(() => { S.onMore = false; renderOn(); }, 150);
 $('vOn').onclick = (e) => { const k = e.target.closest('[data-onkind]'); if (k) { S.onKind = k.dataset.onkind; S.onMore = false; renderOn(); } if (e.target.closest('#onMore')) { S.onMore = true; renderOn(); } };
-$('catList').onclick = (e) => { const b = e.target.closest('[data-showgrp]'); if (!b) return; S.grp = b.dataset.showgrp; S.q = ''; $('q').value = ''; window.scrollTo(0, 0); show('map'); drawMarkers(); };
+$('catList').onclick = (e) => { const b = e.target.closest('[data-showgrp]'); if (!b) return; S.grp = b.dataset.showgrp; S.q = ''; $('q').value = ''; window.scrollTo(0, 0); show('map'); reloadView(); };
 $('rFind').onclick = findPlace;
 $('recBtn').onclick = sendRec;
 $('vAdm').onclick = (e) => { const b = e.target.closest('.btns button'); if (b) adminAct(b); };
@@ -1737,7 +1776,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
   S.token = load('wc.token', '');
   loadCache();
   show('map');
-  refresh(!S.ver).then(() => { locateMe(true); if (S.token && !IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); });
+  refresh(!S.ver).then(() => { if (S.token && !S.mode) loadNear(CENTER[0], CENTER[1]); locateMe(true); if (S.token && !IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); });
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
 })();
 </script>
