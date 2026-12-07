@@ -1221,9 +1221,10 @@ async function refresh(force) {
     if (!d.same) {
       S.cats = d.cats || []; S.total = d.total || 0; S.on = d.on || [];
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ver: d.ver, cats: S.cats, total: S.total, on: S.on })); } catch (e) {}
-      if (S.mode) reloadView(); // 데이터가 바뀌었으면 지금 보던 지역을 다시 받는다
+      MEMO.clear();
+      if (S.mode && S.live) reloadView(); // 쓰는 도중 데이터가 바뀌었으면 지금 보던 지역을 다시 받는다(처음 열 때는 방금 받았으니 생략)
     }
-    S.ver = d.ver;
+    S.ver = d.ver; S.live = true;
     if (!$('vLogin').hidden) show('map');
     else if (!d.same) { if (S.tab === 'map') renderChips(); if (S.tab === 'cat') renderCats(); if (S.tab === 'on') renderOn(); }
     renderHead();
@@ -1276,19 +1277,43 @@ const NEAR_KM = 2, AREA_MAX = 300;
 function grpArg() {
   return S.grp ? { g: S.grp, rbc: RG_BY_CAT, rbg: RG_BY_GRP } : {};
 }
+// 이번에 연 화면 안에서만 기억하는 결과(폰에 저장하지 않음, 창을 닫거나 데이터가 바뀌면 사라짐): 같은 곳·같은 분류를 다시 보면 서버에 묻지 않는다
+const MEMO = new Map(), MEMO_MAX = 30;
+const r4 = (v) => Math.round(v * 1e4) / 1e4;
+function memoKey(fn, arg) {
+  const a = {}; Object.keys(arg).sort().forEach(k => { if (k !== 'rbc' && k !== 'rbg') a[k] = typeof arg[k] === 'number' ? r4(arg[k]) : arg[k]; });
+  return fn + '|' + JSON.stringify(a);
+}
+let loadSeq = 0;
 async function loadRows(fn, arg, mode) {
   if (!S.token) return;
+  const seq = ++loadSeq, grp = S.grp, full = Object.assign(arg, grpArg()), key = memoKey(fn, full);
   S.busy = true; $('areaBtn').hidden = true; setListNote('불러오는 중…');
   try {
-    const d = await call(fn, Object.assign(arg, grpArg()));
-    if (d.wide) { S.busy = false; setListNote(''); $('areaBtn').hidden = false; toast('지도를 조금 더 확대한 뒤 다시 찾아 주세요.'); return; }
-    S.m = d.rows || []; S.capped = !!d.capped; S.mode = mode; S.box = d.box || null; S.more = false;
+    let d = MEMO.get(key);
+    if (!d) {
+      d = await call(fn, full);
+      if (!d.wide) { MEMO.set(key, d); if (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value); }
+    }
+    if (seq !== loadSeq) return; // 그사이 더 새 요청이 나갔으면 이 결과는 버림(늦게 온 옛 결과가 덮지 않게)
+    if (d.wide) { setListNote(''); $('areaBtn').hidden = false; toast('지도를 조금 더 확대한 뒤 다시 찾아 주세요.'); return; }
+    S.m = JSON.parse(JSON.stringify(d.rows || [])); S.capped = !!d.capped; S.mode = mode; S.box = d.box || null; S.more = false; S.loadedGrp = grp;
     buildIndex(); drawMarkers(); $('areaBtn').hidden = true;
-  } catch (e) { toast(e.message); setListNote(''); }
-  finally { S.busy = false; }
+  } catch (e) { if (seq === loadSeq) { toast(e.message); setListNote(''); } }
+  finally { if (seq === loadSeq) S.busy = false; }
 }
 function loadNear(lat, lng) { return loadRows('near', { lat, lng }, 'near'); }
-function loadArea() { if (!MAP) return loadNear(CENTER[0], CENTER[1]); return loadRows('area', MAP.bounds(), 'area'); }
+/** 지금 지도 범위가 이미 받아 둔 범위 안이고 빠진 곳이 없으면(300곳 제한에 안 걸림) 서버에 다시 묻지 않는다 */
+function covered() {
+  if (!MAP || !S.box || S.capped || S.mode === 'search' || S.loadedGrp !== S.grp && S.loadedGrp !== '') return false;
+  const b = MAP.bounds(), x = S.box;
+  return b.s >= x.s && b.n <= x.n && b.w >= x.w && b.e <= x.e;
+}
+function loadArea() {
+  if (!MAP) return loadNear(CENTER[0], CENTER[1]);
+  if (covered()) { $('areaBtn').hidden = true; renderList(); return; }
+  return loadRows('area', MAP.bounds(), 'area');
+}
 function runSearch() {
   const ref = S.myPos || (MAP ? MAP.center() : CENTER);
   return loadRows('search', { q: S.q, lat: ref[0], lng: ref[1] }, 'search');
@@ -1298,7 +1323,7 @@ function setListNote(t) { const e = $('listSub'); if (e && t) e.textContent = t;
 /** 지도를 손으로 옮기거나 확대·축소하면 '이 지역에서 다시 찾기'를 보여 준다(네이버·카카오 지도와 같은 방식) */
 function showAreaBtn() {
   if (!S.token || S.busy || S.mode === 'search') return;
-  $('areaBtn').hidden = false;
+  $('areaBtn').hidden = covered(); // 받아 둔 범위 안에서 움직이면 목록만 다시 그리면 됨
 }
 
 /* ---------- 거리 ---------- */
@@ -1437,14 +1462,22 @@ async function showWhere(lat, lng) {
   try { const a = await call('addr', lat, lng); box.innerHTML = `<b>내 위치</b>${esc(a || '주소를 찾지 못했어요')}`; }
   catch (e) { box.innerHTML = '<b>내 위치</b>지도의 파란 점'; }
 }
-function locateMe(silent) {
+/** 처음 열 때: 위치를 기다리되 2.5초 안에 못 받으면 기본 위치로 먼저 보여 준다(위치가 늦게 오면 그때 내 주변으로 바꿈) */
+function bootNear() {
+  let done = false;
+  const fallback = () => { if (!done && !S.mode && !S.myPos) { done = true; loadNear(CENTER[0], CENTER[1]); } };
+  setTimeout(fallback, 2500);
+  if (!navigator.geolocation) return fallback();
+  locateMe(true, fallback);
+}
+function locateMe(silent, onFail) {
   if (!navigator.geolocation) { if (!silent) toast('이 기기는 위치를 쓸 수 없습니다.'); return; }
   navigator.geolocation.getCurrentPosition(p => {
     S.myPos = [p.coords.latitude, p.coords.longitude];
     if (MAP) { MAP.setMe(S.myPos[0], S.myPos[1], Math.min(p.coords.accuracy || 0, 1000)); MAP.pan(S.myPos[0], S.myPos[1], 'near'); }
     if (S.mode !== 'search') loadNear(S.myPos[0], S.myPos[1]); else renderList();
     showWhere(S.myPos[0], S.myPos[1]);
-  }, () => { if (!silent) toast('위치 권한을 허용하면 내 주변을 보여 드립니다.'); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  }, () => { if (onFail) onFail(); if (!silent) toast('위치 권한을 허용하면 내 주변을 보여 드립니다.'); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
 }
 
 /* ---------- 화면 그리기 ---------- */
@@ -1761,7 +1794,10 @@ $('q').oninput = debounce(() => { const v = $('q').value.trim(); if (v === S.q) 
 $('chips').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   S.grp = b.dataset.grp;
-  S.more = false; renderChips(); reloadView();
+  S.more = false; renderChips();
+  // 전체로 받아 둔 목록이 빠짐없으면(제한에 안 걸림) 분류는 화면에서 바로 거른다
+  if (S.mode && !S.capped && S.loadedGrp === '') { drawMarkers(); return; }
+  reloadView();
 };
 $('list').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1787,7 +1823,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
   S.token = load('wc.token', '');
   loadCache();
   show('map');
-  refresh(!S.ver).then(() => { if (S.token && !S.mode) loadNear(CENTER[0], CENTER[1]); locateMe(true); if (S.token && !IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); });
+  // 기본 정보·주변 사용처·접속 기록을 차례로 기다리지 않고 한꺼번에 보낸다(서버가 한 번에 2~3초라 줄 세우면 오래 걸림)
+  refresh(!S.ver);
+  if (S.token) { bootNear(); if (!IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); }
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
 })();
 </script>
