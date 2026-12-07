@@ -10,6 +10,8 @@
 <link rel="apple-touch-icon" href="https://hi-welfare.github.io/card/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://hi-welfare.github.io/card/icons/icon-192.png">
 <link rel="icon" type="image/png" sizes="64x64" href="https://hi-welfare.github.io/card/icons/favicon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FF7F32">
 <meta name="color-scheme" content="light only">
 <style>
   /* VOICE 사내 안내 앱(everyday). 현대해상 디자인 2.0(베이직·디지털 가이드라인)
@@ -96,6 +98,10 @@
   .search .sbtn { flex: none; border: 0; background: var(--navy); color: #fff; border-radius: 999px; min-height: 40px; padding: 0 16px; font: 800 14px/1 var(--font); }
   .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; padding-bottom: 2px; }
   .chips::-webkit-scrollbar { display: none; }
+  /* 옆으로 더 있으면 그쪽 끝을 흐리게: 가로로 넘길 수 있다는 표시(fadeChips가 fl/fr를 붙임) */
+  .chips.fr { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .chips.fl { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .chips.fl.fr { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
   .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 2px solid var(--or-t3); border-radius: 999px; background: var(--surface); font: 700 15px/1 var(--font); color: var(--navy); }
   .chip svg { width: 24px; height: 24px; margin-left: -4px; }
   .chip.on { background: var(--or-t2); border-color: var(--or); color: var(--navy); box-shadow: inset 0 0 0 1px var(--or); }
@@ -132,6 +138,15 @@
   .chip .oic { width: 26px; height: 26px; margin-left: -6px; }
   .item b { display: block; font: 700 16px/1.35 var(--plain); color: var(--navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item small { display: block; font: 400 13px/1.45 var(--plain); color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.on2 b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; } /* 온라인: 긴 법인명은 두 줄까지 */
+  .item.on2 small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
+  /* 첫 진입 자리 표시(스켈레톤) */
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .skel { pointer-events: none; }
+  .skel i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--or-t1) 25%, var(--or-t2) 50%, var(--or-t1) 75%); background-size: 200% 100%; animation: skel 1.2s linear infinite; }
+  .skel i + i { margin-top: 8px; height: 11px; width: 70%; }
+  @keyframes skel { from { background-position: 200% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .skel i { animation: none; } }
   .item .d { flex: none; text-align: right; font: 800 14px/1.3 var(--font); color: var(--navy); white-space: nowrap; }
   .item .d small { font: 500 12px/1.4 var(--font); color: var(--or-ink); }
   .lab { display: inline-block; font: 700 11px/1 var(--font); padding: 4px 7px; border-radius: 999px; margin-right: 5px; vertical-align: 1px; }
@@ -981,7 +996,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </div>
   <div class="formtop">
     <label class="lb" for="empInput">사번</label>
-    <input class="field" id="empInput" inputmode="text" autocomplete="off" placeholder="예: 1234567">
+    <input class="field" id="empInput" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="예: 1234567">
     <label class="lb" for="nameInput">이름</label>
     <input class="field" id="nameInput" autocomplete="off" placeholder="예: 홍길동">
     <div class="err" id="loginErr"></div>
@@ -1151,20 +1166,28 @@ function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { r
 function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
 /* ---------- 서버 호출 ---------- */
-async function api(fn, args) {
+async function api(fn, args, signal) {
   const res = fn === 'getData'
-    ? await fetch(API + '?api=data&ver=' + encodeURIComponent(args[0] || '') + '&token=' + encodeURIComponent(S.token), { cache: 'no-store' })
-    : await fetch(API, { method: 'POST', body: JSON.stringify({ fn, args, token: S.token }) });
+    ? await fetch(API + '?api=data&ver=' + encodeURIComponent(args[0] || '') + '&token=' + encodeURIComponent(S.token), { cache: 'no-store', signal })
+    : await fetch(API, { method: 'POST', body: JSON.stringify({ fn, args, token: S.token }), signal });
   if (!res.ok) throw new Error('서버 응답 ' + res.status);
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || '서버 오류');
   return j.data;
 }
+// 서버가 멈춰도 화면이 계속 기다리지 않게 제한시간을 둔다. 전체 목록을 새로 받을 수 있는 getData만 길게.
+const SLOW_MSG = '서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.';
+const callMs = (fn) => fn === 'getData' ? 45000 : 15000;
 function call(fn, ...args) {
-  const p = USE_API ? api(fn, args)
+  let timer;
+  const late = new Promise((_, rej) => { timer = setTimeout(() => { if (ctl) ctl.abort(); rej(new Error(SLOW_MSG)); }, callMs(fn)); });
+  const ctl = USE_API && window.AbortController ? new AbortController() : null;
+  const p0 = USE_API ? api(fn, args, ctl && ctl.signal)
     : IS_DEMO ? new Promise(r => setTimeout(r, 120)).then(() => Mock.rpc(fn, args, S.token))
     : new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej).rpc(fn, args, S.token));
+  const p = Promise.race([p0, late]).finally(() => clearTimeout(timer));
   return p.catch(e => {
+    if (e && e.name === 'AbortError') throw new Error(SLOW_MSG);
     const m = String(e && e.message || e).replace(/^(Error|Exception):\s*/, '');
     if (m.includes('LOGIN:')) { needLogin(); throw new Error('로그인이 필요합니다.'); }
     throw new Error(m);
@@ -1299,7 +1322,12 @@ async function loadRows(fn, arg, mode) {
     if (d.wide) { setListNote(''); $('areaBtn').hidden = false; toast('지도를 조금 더 확대한 뒤 다시 찾아 주세요.'); return; }
     S.m = JSON.parse(JSON.stringify(d.rows || [])); S.capped = !!d.capped; S.mode = mode; S.box = d.box || null; S.more = false; S.loadedGrp = grp;
     buildIndex(); drawMarkers(); $('areaBtn').hidden = true;
-  } catch (e) { if (seq === loadSeq) { toast(e.message); setListNote(''); } }
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    toast(e.message); setListNote('');
+    // 첫 진입에서 실패하면 자리표시(스켈레톤) 대신 다시 시도 버튼을 보인다
+    if (!S.mode) { $('list').innerHTML = `<div class="empty">${esc(e.message)}<br><button class="more" id="retryLoad" type="button">다시 시도</button></div>`; $('retryLoad').onclick = () => loadRows(fn, arg, mode); }
+  }
   finally { if (seq === loadSeq) S.busy = false; }
 }
 function loadNear(lat, lng) { return loadRows('near', { lat, lng }, 'near'); }
@@ -1359,6 +1387,7 @@ function makeMap(el, opt = {}) {
   if (KAKAO_JS_KEY) {
     const K = kakao.maps;
     const map = new K.Map(el, { center: new K.LatLng(CENTER[0], CENTER[1]), level: 6 });
+    map.setCopyrightPosition(K.CopyrightPosition.BOTTOMRIGHT, true); // 왼쪽 아래 축척(500m)과 겹치지 않게 kakao 로고는 오른쪽 아래로
     const pinImg = (c) => new K.MarkerImage(PIN(c), new K.Size(PIN_W, PIN_H), { offset: new K.Point(PIN_W / 2, PIN_H) });
     const img = { C: pinImg('#00205B'), R: pinImg('#FF7F32'), me: new K.MarkerImage(DOT, new K.Size(22, 22), { offset: new K.Point(11, 11) }) };
     let me = null, pin = null;
@@ -1466,8 +1495,12 @@ async function showWhere(lat, lng) {
 function bootNear() {
   let done = false;
   const fallback = () => { if (!done && !S.mode && !S.myPos) { done = true; loadNear(CENTER[0], CENTER[1]); } };
-  setTimeout(fallback, 2500);
   if (!navigator.geolocation) return fallback();
+  // 위치 권한을 이미 준 폰은 내 위치가 곧 잡히므로 2.5초까지 기다린다.
+  // 아직 안 물었거나 거절했으면 기다리지 않고 광화문 일대부터 보여 주고, 위치가 잡히면 그때 바꾼다.
+  const wait = (ms) => setTimeout(fallback, ms);
+  if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(p => wait(p.state === 'granted' ? 2500 : 0), () => wait(2500));
+  else wait(2500);
   locateMe(true, fallback);
 }
 function locateMe(silent, onFail) {
@@ -1517,7 +1550,7 @@ function renderHead() {
 }
 function renderChips() {
   const all = [['', '전체']].concat(GRPS.map(g => [g, g]));
-  $('chips').innerHTML = all.map(([v, t]) => `<button class="chip${S.grp === v ? ' on' : ''}" data-grp="${esc(v)}" type="button" aria-pressed="${S.grp === v}">${icon(v)}${esc(t)}</button>`).join('');
+  $('chips').innerHTML = all.map(([v, t]) => `<button class="chip${S.grp === v ? ' on' : ''}" data-grp="${esc(v)}" type="button" aria-pressed="${S.grp === v}">${icon(v)}${esc(t)}</button>`).join(''); fadeChips($('chips'));
 }
 function renderList() {
   if (S.tab !== 'map') return;
@@ -1531,7 +1564,7 @@ function renderList() {
   $('listTitle').textContent = title;
   $('listSub').textContent = (S.myPos ? '내 위치에서 가까운 순' : '지도 가운데서 가까운 순') +
     (S.capped ? (S.mode === 'search' ? ' · 가까운 30곳만 보여요' : ' · 가까운 300곳만 보여요. 지도를 확대하면 더 정확해요') : '');
-  if (!S.mode) { $('list').innerHTML = '<div class="empty">주변 사용처를 불러오는 중입니다.</div>'; return; }
+  if (!S.mode) { $('list').innerHTML = '<p class="sr">주변 사용처를 불러오는 중입니다.</p>' + '<div class="item skel" aria-hidden="true"><span class="t"><i></i><i></i></span></div>'.repeat(5); return; }
   if (!list.length) { $('list').innerHTML = `<div class="empty">${S.mode === 'search' ? '검색 결과가 없습니다. 다른 말로 찾아보거나 분류를 전체로 바꿔 보세요.' : S.mode === 'near' ? '반경 2km 안에 사용처가 없습니다. 지도를 옮긴 뒤 \'이 지역에서 다시 찾기\'를 눌러 보세요.' : '이 화면에는 사용처가 없습니다. 지도를 옮기거나 넓혀 보세요.'}</div>`; return; }
   $('list').innerHTML = list.slice(0, lim).map(([r, k]) => `<button class="item" type="button" data-id="${esc(r[I.id])}">
       <span class="t"><b>${esc(r[I.name])}</b><small>${S.admin && r[I.src] === 'R' ? '<span class="lab r">직원 추천</span>' : ''}${r[I.ax] ? '<span class="lab k">위치 추정</span>' : ''}${esc(r[I.cat] || r[I.grp])} · ${esc(r[I.addr])}</small></span>
@@ -1578,16 +1611,26 @@ async function doVote(r, ok) {
   renderList();
 }
 
+/** 칩 줄: 옆으로 더 있으면 그쪽 끝을 흐리게 */
+function fadeChips(el) {
+  const f = () => { const x = el.scrollLeft, m = el.scrollWidth - el.clientWidth; el.classList.toggle('fl', x > 4); el.classList.toggle('fr', x < m - 4); };
+  if (!el.dataset.fade) { el.dataset.fade = 1; el.addEventListener('scroll', f, { passive: true }); addEventListener('resize', f); }
+  requestAnimationFrame(f);
+}
 /* 온라인 사용처 */
 function renderOn() {
   const on = S.on || [], kinds = [['', '전체'], ['쇼핑몰', '쇼핑몰'], ['예매', '교통 예매']];
-  $('onChips').innerHTML = kinds.map(([v, t]) => `<button class="chip${(S.onKind || '') === v ? ' on' : ''}" data-onkind="${v}" type="button" aria-pressed="${(S.onKind || '') === v}">${v ? `<i class="oic ${v === '예매' ? 'tk' : 'shop'}" aria-hidden="true"></i>` : ''}${t}</button>`).join('');
+  $('onChips').innerHTML = kinds.map(([v, t]) => `<button class="chip${(S.onKind || '') === v ? ' on' : ''}" data-onkind="${v}" type="button" aria-pressed="${(S.onKind || '') === v}">${v ? `<i class="oic ${v === '예매' ? 'tk' : 'shop'}" aria-hidden="true"></i>` : ''}${t}</button>`).join(''); fadeChips($('onChips'));
   const q = norm($('onQ').value), cq = /[ㄱ-ㅎ]/.test(q) ? cho(q) : '';
-  const rows = on.filter(r => (!S.onKind || r[1] === S.onKind) && (!q || norm(r[0] + r[3]).includes(q) || (cq && cho(r[0]).includes(cq))));
+  // r: [상호, 구분, 업종, 결제대행, 별칭] — 별칭(브랜드명, 쉼표로 여러 개)도 찾는다
+  const rows = on.filter(r => (!S.onKind || r[1] === S.onKind) && (!q || norm(r[0] + r[3] + (r[4] || '')).includes(q) || (cq && cho(r[0] + (r[4] || '')).includes(cq))));
   if (!on.length) { $('onList').innerHTML = '<div class="empty">아직 등록된 온라인 사용처가 없습니다.</div>'; return; }
   if (!rows.length) { $('onList').innerHTML = '<div class="empty">찾는 곳이 없습니다. 다른 이름으로 찾아보세요.</div>'; return; }
   const lim = S.onMore ? 1000 : 100;
-  $('onList').innerHTML = rows.slice(0, lim).map(r => `<div class="item"><span class="oi" aria-hidden="true"><i class="oic ${r[1] === '예매' ? 'tk' : 'shop'}"></i></span><span class="t"><b>${esc(r[0])}</b><small>${r[1] === '예매' ? '<span class="lab k">예매</span>' + esc(r[2]) : esc(r[3] ? '결제대행 ' + r[3] : r[2])}</small></span></div>`).join('') +
+  // 별칭이 있으면 브랜드명을 크게, 카드사 상호는 아래 작게
+  const nick = (r) => String(r[4] || '').split(',').map(x => x.trim()).filter(Boolean)[0] || '';
+  $('onList').innerHTML = rows.slice(0, lim).map(r => { const n = nick(r), sub = r[1] === '예매' ? '<span class="lab k">예매</span>' + esc(r[2]) : esc(r[3] ? '결제대행 ' + r[3] : r[2]);
+    return `<div class="item on2"><span class="oi" aria-hidden="true"><i class="oic ${r[1] === '예매' ? 'tk' : 'shop'}"></i></span><span class="t"><b>${esc(n || r[0])}</b><small>${n ? esc(r[0]) + ' · ' : ''}${sub}</small></span></div>`; }).join('') +
     (rows.length > lim ? `<button class="more" id="onMore" type="button">더 보기 (${(rows.length - lim).toLocaleString()}곳 더)</button>` : '');
 }
 
