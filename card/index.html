@@ -272,6 +272,17 @@
   @keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
   @keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }
   @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+  /* PC·태블릿에서 열어도 휴대폰 화면처럼: 가운데 480px 한 열, 양옆은 옅은 바탕 */
+  @media (min-width: 600px) {
+    :root { --app: 480px; }
+    html { background: #F3F1EC; }
+    body { max-width: var(--app); margin: 0 auto; min-height: 100vh; background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0,32,91,.10); }
+    .nav, .wm { left: 50%; right: auto; width: var(--app); transform: translateX(-50%); }
+    .mbox { max-width: var(--app); }
+    .toast { max-width: calc(var(--app) - 32px); }
+    .list { grid-template-columns: 1fr; }
+    .more, .list .empty { grid-column: auto; }
+  }
 </style>
 <style>/* Leaflet 1.9.4 + MarkerCluster 1.5.3 (미리보기 페이지는 외부 CSS를 못 받아 안에 넣음) */
 /* required styles */
