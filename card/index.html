@@ -13,6 +13,10 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#FF7F32">
 <meta name="color-scheme" content="light only">
+<!-- 서버(Apps Script → googleusercontent)·카카오와 미리 연결해 첫 요청을 조금 당긴다 -->
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<link rel="preconnect" href="https://dapi.kakao.com" crossorigin>
 <style>
   /* VOICE 사내 안내 앱(everyday). 현대해상 디자인 2.0(베이직·디지털 가이드라인)
      IDEA 카드뉴스 한 장을 휴대폰 앱으로: 위 주황 띠, 태그 알약, 밑줄 강조 제목, 사분원 솔리드 모듈 + 3D 히어로
@@ -263,6 +267,8 @@
   .mbox .stat b { display: block; font: 800 24px/1.2 var(--font); color: var(--navy); }
   .mbox .stat .n b { color: var(--or); }
   .mbox .small { font-size: 13px; color: var(--slate); margin: 0 0 12px; }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .quick .chip { min-height: 44px; padding: 0 14px; font-size: 14px; text-align: left; line-height: 1.3; }
   .mbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .mbtns button, .mbtns a { display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; border: 2px solid var(--or-t3); background: var(--surface); font: 800 16px/1 var(--font); color: var(--navy); text-decoration: none; }
   .mbtns .ok, .mbtns .yes { background: var(--navy); border-color: var(--navy); color: #ffffff; }
@@ -1035,7 +1041,6 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <h2 class="tt">온라인<br><em>사용처</em></h2>
     <img class="hero" src="data:image/webp;base64,UklGRr4fAABXRUJQVlA4WAoAAAAQAAAACwEAFwEAQUxQSBoJAAABt6e4bRsnUvYfu1z9R0QGVaqcSXo5JMggs/yQYBsAbRsQcvr/D7uSKdki+j8B6NLYkly0JgHJdEAuxvmC+r+Lz+HxSZGZFlUgyX2R6kiAyzXQndOC5hJg/v//nCRJr/fnF5Guqczqsm2rrfGsbZvHOe1j/4K92yfbRttG2Wai0hHf9yF+6cz4/ZYVERPAPCnJiRnMAINN8ZVIgLp31HbtGdcErtx8zRo/MRzUmFDKM+BCIiWIXYdXPb5sD61Mfswx9uGgqpdfg+zD89XRm0w2AwN2nnDzJyVi/zftfGw5ufVJhZj0wP1q/6tj4VeuVcc/eZANm3yBZBuBhA24KVPAhq889/gysEGIyRvwRMGE41E/MdB6+j1lJz/NdGOA3GgZYZKRZzdRClj3XT+wBRISM27LBjImOX5f2SfnKnrrzKIn17TdrPb+52jl/kcphsfyEA6BDW5uImDdVz/cQkJiNhtwXjCdg2dT9dLr4dduVXT9NpOU8gy42VDAuq9+MDSUCOauARtCJMsosMgfHlF29mxU3j5Vya5/DHeZrAJscHMgJfb97PduJRHMixb5lp0XTHboMn71VnX8xd7qyMlRqU6+hL3QhRLrvvyN20kE87cBGyQQ+ePjMfL+iCoX3pDfvl2t3QQyMGAvTCKx7ju/fwN1goXSBoyCyd4ajLE3P3rhvUS+QIIEXjikxJrv+sGtpAgWXgOeIGjs/6u3s+zEiSwe3GJihWXAnucU0Pbod20hIRZ6W5gAGL2n7M5bKV6/UPVH97MHTCiQSIDnIQW0f/EHt5MImkUbCCZM4nRf5Y2LlfTGzWr9/BgTR57xvBHQ9g1/+bkMgibTgA0hJh4ajto7vdWh/xzgvd6s3p8HIRvPvRDt3/hXD4ZIonm1SHnBJM8PVoZfGmg59UHr7QvkBthzKWyO/8LngiTRFBuwkRAT9levnxh+YfDE5dF+ILDnSNjs+/7vWkqSaLrtBpORf2fg5j++du/EOGTJc0CYfT/wHctIEs28IUkOoNb3xr+9cGKcsGeZlNj//d+5lCRRCG0I4P5//uFrN4k0mxSJJT/1U0tJEgXSmICPf/u3R6VZo4Al3/pDh6iHKJy2xN/82r9as0MBj/z4Dx7GiGKapKFfXsJsVED7j708hB0U1xTsWj8LlIhjnzuEHRRaJw52z1RAPP2jX8QOCrA8IyKx+0e+th0HxfjuJ3jalNj49Y91kERBFmdrTLPM6u/9/nUkiQL9SW9MS5hDX9lIkijQZuDfrKkJlj+7i7pEsXb83atMOeArT7cjUbStwT/1VEzH4Z0kUcBT/GvFmpRYerQVRBE3/Y8zKUEnSRT0FF+HJ2FsLAqbnl1iTSAsRHG3dh5hApGBKfKp5XM4L6pXKfiJfW15wffXcLEz+zbQKA8fyEzRa6nmMLSpm8LvrqMNqo3stItfrGjgck9GGTgKqNa3gVJwTQAXF2dWGXC8E9U+WirKQt282o5KAqWW5zFlAbuPobIAnl6SSgNnezClQdcRVBqwd0OZsKrLJcIIZeIhXCLsKBVqlIn1MqFrJSoPNu4rEx76/6H/Hw7UpUJFZcLV0TLhjVLhof8f+v+h//9PTpcKlfLAGj9RHqDBkyUCVEoFlwoP/f/Q///Hq0uFSpQJd/vLg8S7l1QagPnfnF0iBC8TpQFco0xsKQ+Srn+MywK4dxVHlAVvD8lXTuIywFypiXsXSgFn428DqlAGmk/fwDiVAvjEXYCsFJBeIAy9qPil7NQlDLxQBsA/EA2J4u8Y+Hdyr/fJxe+vQm44cYOi5xj8fSJn+CxF3/ErWdQAYuQdXOxS5dzfI/LfHMtc5KwHv0TUJzh9gyIvug5hkZt08SVc4GDpIiYZ/rek4mY2ypNJvHxNqbCxeieajHXlnyjuCqao+u/elwuZwEw16e0/K2SGPqGpIP9er1zEPjqLmbr1+e7ilcEw0yq6HwMVKjN4m+mWl+6lUBt/9ABPE7CtUqQEEMxk51IXJnPiJvYMiOqxUDGyGD+PmNmUnb6NXYBEDcSMj1zpI3PRSfB6H2bGFWz8lVtddhQaUetldgqe/cUnsKXicvWqmK0Bn/mmH34UkgMVEONTdXm2oEh0f/5LX7cYSCBUKEQNgtksJXTwmb2PbaExWUjFwPDuTexZBYo6sPbogUOtBzqrAMYOUJMn0k3E7JewQW1blz7ZemTd6nZy6wKBmjTVhoI5q3CisbNj/5LOZ9r3rGhtoVEpAWq2TO3NftKcAYSARO76ResOtj/Tvr6b3LpAspom6vU6Yu4LyTaNnbF7acuznbs29AS5yRKo6TGnzhNmvhQCOZG7tGf/unh20fpVKaMxNQg1LYGug5lvhWRjgJbYvEpP92zdWV+tBjBqSgznjJi3JeREbucSjnVvOzSyakdqIzlAzYa4eB4zzwvJkGis1pduHfv8z/cAJAupiRiusXBKoGQaD3//+h0r6QAwtgRa6BL9b4zjBSNfIGzY2N36ZMfBjV3rya8LhBYuGEcszCFy21qW72p/pmvnhrHuKo1OSGjhESMgFmwFoDq5y5eO7tq+a2fHDonG1CC0YNh8dA68cOULycYAalu8t75nX+3Iis6uBnASSAtAQC/NowSqk7+sff2B8WMbtbe9SmMCBJq/rFovTadAsjGAWrI91cMblx5Py7vITRaSjTTf4Pfu4mZjYglRJzdW1HZufOSp6v7PZC0AFmCSBJonzI1hI5pagYBEo7LtbYufbDm+el3r+eHY0E5uXSDQ3LLoeweZplggOZHb0Xmw6+2BONC99UD70UpHC4DlhITmhlPwTj+iqRZqSEyyZbM3Hmh/pn1Dj0VjAgSaXc64c+IquLmaUEgJJNs0dmj3itGDO9LxnkVt5CYLaZYkUf/7l0cpgBLIifzVrdu3L36qZcdiAsAGhGbElnjz398kXADyhYSNAVpjd1fXM22HV2o1uU4CpGmwCXj1t/4OMIVTQk7k9rS3H287skkHOlrJTbJlqcFGBHD3rT/7i34iUVSFZEg0VrJdrfu38MSS+vpWpuzLJ/75hRPjhCm8EiKZ3MVVDjzS/kyH66t2J1R7v686+PKND26NQdgUZaGGxMQ9m4xqp4fJDWzmNlZQOCB+FgAAUHAAnQEqDAEYAT5JJI5FoqIjJaRTKfiwCQljbcyzNiI8lXgAM8Y4f0DTZrhGPrMv++s/wfQy9ceEeplOv2w81Xw/9af6D/4PuB/pf/oPSw/Zn4Ff1T/l+pT+T/1v/l/4D3TP+R6qf65/oPYE/qH+f///s+/8b2Qv6r/qf//7gH8o/yPqyf6n/1/6v4Jv2e/83+u+AX+af2L/zfnZ8gHoAepb/AP3t7Xv6HfpZ0HzA/jeOXaz1zPoEeyv1XvrNT66n9Z/7p4Wv2n/H+o3/Y/13913+t/Zzz3fm39//9XuB/y/+of9P/Ae2D7Qf2M9jb9eP/SQpKFwJkCt8648TYy+sywsceZzGY9/3U2G4EwhEeLg6IRHlSZ7i5lB14rrh3qo6ybs3kZHLAP1BdbtmKZ2K2btrdVTWc8gI7q8M9GnvKPYfluZnpvwtkd7IgfsDY+y3G9G3HW8f0vE6kcaeyC+WZusVTHB9uZJvhdcvnViir/rP5qYdvJA6TuPJE5RdIpFamXyFoMGL82XzHlh4YWt9suIbZ71/vUUJ56J8ZkUcmd5B3WLK0iOkz/gklvZ1q+kRcKDWeWqgtfyIMTtp8HGxL8+JbwYRH3edw6Ym8Z8oo/Lovuc5E+hKDOPcsaDflg0TyCjXhgFzabbDpX96AYKz6fn0yph4LmU2NVbtoVmEdi5gjm9/9Q1w5O9pTJaBGxcJYIv0+a56I96aHg0IpKcw+25KZTl4SNrNtVWuK02lbI+KSLXUYXe6shAhrcnCUg2c3v5Xqe86ebK0mJXgX2s93O+WHnSk4GMPNCp7sFbAVK3TM5niVIZpVdaa81mLekSGdNsbsMU9rIYRbVlEHMT/0oSPh4Y1Rr3NGMhFqDPuSAEYSBxso65Obf4plkh6QQ4mn9UvDFRfxX1VzNuN3sg+yGjnTMH2UtofoGFyfM1mnMJ86ZZ1nG18Oy5OjVarOwmqbqT8FbzbJ/MNadga478McDMchoFS1P+Wt5ITQZeAtgONzsak6+0uynOKWhsH03FfCPQZN+xfmsJdcHk5TwWyqBS5DgbQY412dMNbEmA5k6L9wPbi0bcKA14+jwZgaT9UF5ahwa55xP+x1Dw/FuNcPma4cF79/6NFKTHJWdmHhfDAwS+BBNx8EyIGWoosQhve9xQpaiiQLBK+KFkzbbZ3Wyf9gNsF/2FjTOnukeuqC2f8OhjUxcF3XnhAAD+9hkAUH/F+v5/uawFHs4dlExAUL/8xcqKoXFxEz8+h9WMSgOz4AfsFtGjVVbw3vZvE0mSb3vFtU28kUBPAk6hxoD89i3SlseSJH3lMA0zf5HVtej+BzONL6E9tGswpwhZr2ATH8uhaAVhdXqyZ2LihUrurKTUrC384PhCDGgRn8Vb/rQrO1aiB4QEmqWKxCZ+XuvLn/iv5u9f5seeJd6Jz7GYNXZRjSuudojxTI4dQzWsGU/dnRZRQ1uOAaYuWnG7CWGA+7F9YnaSgmB9Bn6J85u8ct12Y7q5KXev1DtbEJJDAgUyxIm4e7yp2jsOJEG++4Em3Ker8yR1ieYJr8ptf7Cf1iflQ5zCDfUb31kp/dKNbYRFxS6wkV14KmVoVxtzI0vyLESg7Bm6FZnHxxW8oNzKpnV4bEteDngjNnVPSRY+RAZa75jSrdXGcQpdYbWs0kQCS1QtMfykt+Fj2PDJz6lg+KGtA1D7yFcSSRA9UxBtB+DGYrLZGLGZEVvX6go5Km2YBAuZECj4vU1EXOb89K3RVOQSaJWE17eVLvHSn+rfvy2xPoP+WjIsj/WhLGLF1C2qKWtLyUMwKyWr1e6QaN1cp6Up4INiAZJZOPDLR6RDd38AXP2SkfgLVcZXplSEdzZIVgnogAUZ0T+5xYoOo0finIKjJenZn/Lbvu5OjXjwRPUnkPQm/F8+d9jZ311GTQSvgw+q+qor7FiuyArkjq2dqGsBgBb6bukxWUDD07gtLSlfw/xtfLYyPLZ/bggzuQ7jfEV/63cTF5foZxFQ3DmrofH8/b2BvRIsz7grLj7pnYxbezGqIqJSa+PX7adc6y5SWToKWWityfDTFXeScUN+far/jFl0xIcWtoL933jfR3BNpxf0D9YmPlcKHKrpnWEtDlMHSHEWCiQPDf+7xPGS9jidpn+92HlVC1PGANNIK/VkwLhM7rUeRfNdYRDG19JDm6VTq7xxRr0LR8Jc5H4JlUuOJzM6RR5JeIluKot5V4p/AopHePI97XOf7hLfTYS3//gW6LmI6umzbsgvGCqWSzXFP3G5J/GYzv7b/6s/OBze+gmIWVUNtoO6k4jA9vpuhkiv0Am3oXhdraeg96yvVxsKkf/Pu//+Apf/4E5//+AsW/t24Hxk1w62wKgtLvyn7XR4ycCMX0IsskgfjfXD36IEF/zxbFgBR9AkhGf835A66V+PSu8RUXMSQDwQx2h/y+HvzHinzfej8VXQjDXbIFj8Tq1+5Cymy/x11IuKQ3vEhWvRW77vF/M2vXoMWREHINpxnbxbIbz9Qyl9Q/gNKINZzZTkjn3DrCThr2og6v+SdXs0b/I9hYQeWZglh8zAx3cQlxVhZP8BhwTbSJIFYj1mPAKVv3pT1WKo/TR4WKq65yf/bp5pi/gZkHD060dnLu9MMBOfdG6Y4ZEN0BkCj6EosQSQX5p2HEYCZIPyF4i3MmXiK1u5ywxvuc79JIbks31wp1CwCMPN8JprFJHI2n+LtZZbkyhLrSPPFz/lNriE7tmVGh24OhZj4hpO+E10cXAkrsawUp+IWZDcr+//TY+8vJp2zeN0Er86FCYFtSImETTu7quZ9UVQiuWphMa7BobRzTWJlZPDrC1jtj9heb4rcHq5FY6/KGx+Gj/vHsI6GRWH1tEDAH6n1uVGMwWwujHFx/LL8/EeNW7D90kORkYJIzmM+UT6Z0G3o/ySaGCxJW+pgu6aFhmxikoNdnI6hGE9nI1u50Ba0WMOovtwGm39HXf1oVxMqZe3da0QFBXnbERvB1dlrVYCSOeqozdnEGUhvE4e3/2T/B2Sdq1YSWSkr3AtddgCTx7/4OslrHMD/RUjotEfVYBmJfX1sdZioCKPh0+/1F/0m28YQ/FAZ9XwvwTwXUNi3S+FPz8jHkcsGqT40IAaCw3RIA/nBkenFDhpwOf0czbgbnFtc8URRS8tePkXGLFiNA3lp4M170oQsC7SUUOuf087a8styfQVp5WU+Lcl/Yse1xtOWhcay2wotAjHARnYNH+nl8TGSWXOYelfDg2fumm2nTF0bH0fCMWKDySM6N56TJeS3jiHEcJaUOi+rCkRgapRg5ZfGLekxfD4SCTH4Mm8srIX5Tlh0jogKmFufhI4W+C26qyu8TOlXG2+VBhRTRrEPk2j++T1Ga0pMOsWCaixRRmf6AoHjJ9NvpQIPazL29wDGnrmaQLggkhHXG7hu9uvEJyy+HhiQJv3Kfqoz+I42Azve071zVSeYmdCuMlcbj0VRfBFm/2dyb39pxgpszT2bU2/tPPxUWIJZkH9UtMc5kW+DntMpFurJzis4RBgFJUgrT7i7Je1uTJla3TFODZSNdnur18Ocls2MwtTAPY2uDRyyxPRmac8bcix5y/kVqYo92sH0HAiv5hKw1Jpy+btkKYJZ8dp4dcVTyZOpue5AYHq/N4qhDkz1/+bYeWP8GFt8nYXdENQWK3rVRlMVcY2g/KW4t7D6IoH9j172/7EWaFn39VbeiXllnOKQD1y/XW6ZnKfqQm9Rs8UKPchpxz/WmtLH8s9R3UWGS5TpS7I1AkBbPrSQsfuf4M+E2q2OiFObNtRugrQgm/EJn0pTG1vWwNAWh8IkmXmeka8vkRg5ZNgHH3HWSSLxqse8p+WN6wdnEuGjwa6lR3boJNjv0ZcAOh6eGvdPaPlekYt9XkibX0TJtKNFrbHuP9fUbMCNKg1B3q6yBBHAwkh2p2UZnufNx2YjfL0LIF/hlOfaOItky+AkhgTqPn1WCQN0Gd9ocjQG7BMhE+kOqSTCnfBshAQOc9Xmvg8r99oyrHuPdWYhnI1oniDgcDb5cVGmuuyVIniLn4WIKE2t/6l66WsBoD6LI3Q0fCVy88h7SpicKgq+yrheRXYLU0uyGYH62GJ911xaoafsMTQOp+ABylz4B9DBAkqRb05k7cEZpNEMYacnVum9D1d7q+7n05MNSCkg9+0YRY57RPqMG2hYzwbE8PFe8qPw/D0U3DRd8aSNvG+chOs1hH6UjrWdXE8V8N5lYxz2xnvAi2GCPCWPNhzkH5ToRWESLztT+KyJo+2KXmjQcoDRe2dWrdUzofjpAP/nxu20+poGZODWDtl2croxXT++s6WgNhFYlRnT7RGnRKyNLnQf4xcc9YrEhALrGsq3ZamP9r1Huxd/NHbgoOAKEdUSY08R5NWLdz5ItYKPGteUm0a/FfiziZiPiq35zExFG2jlGCVykU/8yqQDAiHMH4RE2F21ojF3cH6VXq+AAWriQEUagPGVr9Tc6UhUS5bjCeRQnqwIN9uX5Z3fpv5nBPDuzFJkZvLyovWNIryF314MH4kesLaoAGP3AsQwlAvf/o33HN6vCs7nreNtQ+cZYWvzvWz8TD5eDAamv6+kEfDgkpMUCrNqJOGutAktIZAdF87+WgN8LClyuZk6xCMClY2N/vw2yQ7L7sCb0PLjSYX8B0OSnLj7kqA9XWxi0PlZfM7v2QOdN1JgprcTDgvDla1sm2aih6GtsTEKy0dSsZA0fcT3Es26vDmFHJ4C8/RcImb7+tfYpvNNHYCcN7tp0EFWWAIX+s2kocrNMU5+rQQYXBg4cdjZH4w06DoDFoycWJ0sI7EM35pf/0LtT4NFLHJdQ7y8eJ433kRgz2/Avu1fNlRhSdkjFvREHqASQoVgkYzJYyhF6e+FiA/A9NrYVVfQQbw91M3TPVtm00I46tTcGx830xlHJPC8k47S9wAA9clxmPq6tFlLwwL1e5ZFYVoFwRCcy5V6JSCTRvUr0lgVUlQlltwqcmikf+b5LS2E5f/F4+JFANA411XzKjkhuSpuS+DPeHUIXoEJZo44Ko/IPim2A8tFmACAB1mRkKsO1fjoMiYXAjDiCEdeRWDb96gZlpbnxAp1gClbVWBlJLhuV8nFv7w+L1hWdU1e1DG9BzupcqhYoC8CUL7QcCshoiJS2N1PnD/v/PX40HVIDkf3AUmVe4NL7jFwBrmR9vbnpYWmHbYBJ73xwAQC19/jwOmYITAbwTkCm87Nh9qvp7K5wLfPJ0A40Cnc8SdrFH2hqQXBfJub7sKKv7hsa+uFrOdhRugcDimkujgNsA7tQXwi0VxWrON8MWGadJgoEfgoRn8c6Dmip7RuZirIYPWY7FUt3ocfsLXzG+s4Uz4J++1ma1nIfvAapeqByCVu6j/pc6A+zYMNThNi2in95k+lvP1+QdakEIODe+Rr1wmOIEREx30bzl7O7gqoUK+BFOKc1OJar9QHdxmXvHRWknR1pQQ4Q7z9LKY+B+vHdzHRN73YecX2AHrXBxkmYo5eN6msm9gbhrctOYtsXLkhTIWwmjE4M0IDOVML96lL8Sbxs4wUnfP+s4dB+cQgAq4sTNLE2zJMF/zCYVha+RCLjDV7MvyGKvmHPXHeBHmpCqZiFf1ZIMSAh2WQhQV3BrGXVI3hdRWPIXHw/8qoenD1T/1CiFsgRvykHiJLgV9rb6y8ElTqx/yzRVvGOWJlun4JmL0GpdDjdsrGOi+OctMXEX7atURhxMkLbrGqmpzH8mMN9zynq6GWfXt31hrhjfZKlCP5/RgJeIJNbbMG3NJStWp1pLL7H4hbufXYGGccw2WT2xiC3fa9KWBL6Nkit5P80v3s9DlZOIrQU4NtzmQdwbtWirKQIhXuDX4yYbASJ3wf/OiVUXnVa4MJmebdRxtYK53/BkA6obHOL+9mqeQZSwVcksXSkvq3ONeEyFgABXHJ+UZx9DNYVcnvnUcgq0wn+wEryzFvEVXN9lSaOFSEh4JB+39mnkrKi6X2KeODZL6eX1yyrpEPdz8a+WLw70rQ6BpS+ewF8AjTeI6H6+KxJRa0ooB+S43GvAMsWgR2JBsuwJ//y8huJbRLfT/tyPQjgc4cQW/12R5BUk7gB4WI3hvfc14A4ij5qasAjahiVrA773bp4uv3RM5zbjUQ4HWBwbM4SDSbLOLdf9QPFY/uein/r5+77A5LCD1q1yZhEkV8cm1z6tUSRTRDf5zUXXtwF21GELclfT/O9w1Z5GAjk+KdzuAhv+iTqGAY21LOM2Kcw5eVZxmUGCB2iNm+5m8G+77jy0tCSwGe8+YbLOpUGZ9/7vTjdjEazbzxbC9RwuYuiWc1yvDrUsUnLqYqEFdVLJiHtuv+1ZJW2UOfXJvRcbwiIsY/KaFDWoqUzqzBNyerxgVwvvtnK2zbapONeO+QtepLGo4ITWswRLQAW5aUU60WMtL02VArEhxU5VS6NXbk5rQOXYNtoybHWrgQ6L8QsBQWPJBbHqCcI9eT4l3Xtsm9q2dU9Nya3KPzzXoIHvWE3jYQW3BdDQH9S7/Ool4nnETnRNhqgusv5bc1bjdhNPKPTxBXT5o2AHwOBPRkWkpdo7wKuofNc/+wXd+IJZ6cA1JQrNLkvg/CkzA+C7cWsqgN6piHW4pfM029OB2p+D7b6fpf4KXAV9IeBxvzdiHgRVf5B/ncWRlLX0zF+zH8uFXJTOLLmgsaJahKBcsw2mMX99F6qP/dHxHI5CtV6qcyKXUNbz+AIaHaG+n5kKVOTb6l05kaL5OxpKqUz5/3qNwBd+yHxbfvaYTnRl4I7CW5OHW/GI9OvIjebq/qTdKXlzopovPR+YHrV43eWLWH6iyJNd7hqSFSkEDGaM3U5txwkBA91mBAut/UehcMkwZfHHDCSgbiBi+aITZXsBfP/Ymp6HjMAxpJBqRht+gEAkdC5OW25HyfD9HNMHlLTSzWgpufxG3fFSPSgCkG4gLaz61KPstsWCBmL/qbVHDUws5EcmlNq880PvB/D6onKnY1BJbsHKGr7ADxyYhU5pgWokwPwZEmD7e48MjhfbL9U/2RYJR98xu7We0fw26aUz/vrq3e4f9/+DrkZhmcXKXBrfBVw7y1fgrF7a/wd41RUSHvg+WGSQZMrVCu3mvulwTr3IAAAAAAAAAHVZ+UhTBFG1nIb4gNfjO8+a2J5/EOg3culZo+h5nF1ebxKryFVjgsULupyWsGEdo2cROtZH+7Dsm1azvGUUqxIIZVsF8/biKJHsFgUksbDkiad/moApj7GLlTNirbfPOMSPfV2qFpiwUAT9fIO6dpyw7u/ciqc36FFtEcxyCamuO6unvQbgoeVSP/COyuAZHtwha4bJkXO/LH9skMfJ3rNnaBLW2oUlXHlqnuCSklyTVfgc7IWAIR30yNwtuqn7bNeih0eLixwFIswb0Afr5JAVImy1v7yICIGIJDKEz/w30/zTZm8AXu2AJJrgg9uf71jKCX5s7ux3axxFv8Qcf1YFbsAVc2ePIpwl9b9lxCQYZUdEZD0j5GyUW9hhpBua3aLNW3lwXj70aBDSrs5iBJXLZQ4GdQvN9Ar3XWGfyWFcwTi8stkywmHz/4oGMWWT3HvagnfnBz3t57pD5tymTXXfiB+Y21WbtYFJQ6DgXtr/B3leE3gy/URXW7IREmqdieXAwBWYIZ3thV8gAAAAAAA==" alt="" width="150" height="150">
   </div>
-  <a class="mall" href="https://hdmf.ezwel.com" target="_blank" rel="noopener"><span class="t"><b>복지몰 바로가기</b><small>hdmf.ezwel.com · 로그인 방법은 복지몰 사용 매뉴얼 참고</small></span><span class="go" aria-hidden="true">›</span></a>
   <p class="tip"><span class="tp">TIP</span><span>복지카드로 결제할 수 있는 <b>쇼핑몰·예매처</b>예요. 상품이나 결제 방식에 따라 안 될 수 있어요.</span></p>
   <label class="search catsearch" for="onQ">
     <svg viewBox="0 0 24 24" fill="none" stroke="#00205B" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
@@ -1063,6 +1068,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <input id="catQ" type="search" placeholder="업종 이름 (예: 헬스, 서점)" autocomplete="off" aria-label="업종 검색">
   </label>
   <div id="catList"></div>
+  <div class="sec">온라인에서 쓰려면</div>
+  <a class="mall" href="https://hdmf.ezwel.com" target="_blank" rel="noopener"><span class="t"><b>이지웰 복지몰 바로가기</b><small>hdmf.ezwel.com · 로그인 방법은 복지몰 사용 매뉴얼 참고</small></span><span class="go" aria-hidden="true">›</span></a>
 </section>
 
 <!-- 추천하기 -->
@@ -1130,7 +1137,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
 <nav class="nav" id="nav" hidden><div class="wrap">
   <button type="button" data-tab="map" class="on">지도</button>
-  <button type="button" data-tab="on">온라인</button>
+  <button type="button" data-tab="on" hidden>온라인</button>
   <button type="button" data-tab="cat">업종 확인</button>
   <button type="button" data-tab="rec">추천하기</button>
   <button type="button" data-tab="adm" hidden>관리<span class="badge" id="pendBadge" hidden></span></button>
@@ -1308,7 +1315,7 @@ function memoKey(fn, arg) {
   return fn + '|' + JSON.stringify(a);
 }
 let loadSeq = 0;
-async function loadRows(fn, arg, mode) {
+async function loadRows(fn, arg, mode, attempt) {
   if (!S.token) return;
   const seq = ++loadSeq, grp = S.grp, full = Object.assign(arg, grpArg()), key = memoKey(fn, full);
   S.busy = true; $('areaBtn').hidden = true; setListNote('불러오는 중…');
@@ -1324,11 +1331,19 @@ async function loadRows(fn, arg, mode) {
     buildIndex(); drawMarkers(); $('areaBtn').hidden = true;
   } catch (e) {
     if (seq !== loadSeq) return;
+    // 첫 목록이 늦음·연결 문제로 실패하면 조용히 한 번 더(그사이 서버 캐시가 만들어져 빨라지는 경우가 많다).
+    // 조회 한도·로그인 같은 오류는 다시 해도 같으므로 바로 알린다.
+    const soft = /늦어요|Failed to fetch|NetworkError|Load failed|서버 응답/.test(e.message);
+    if (!S.mode && !attempt && soft) { setListNote('한 번 더 불러오는 중…'); setTimeout(() => loadRows(fn, arg, mode, 1), 600); return; }
     toast(e.message); setListNote('');
     // 첫 진입에서 실패하면 자리표시(스켈레톤) 대신 다시 시도 버튼을 보인다
-    if (!S.mode) { $('list').innerHTML = `<div class="empty">${esc(e.message)}<br><button class="more" id="retryLoad" type="button">다시 시도</button></div>`; $('retryLoad').onclick = () => loadRows(fn, arg, mode); }
+    if (!S.mode) { $('list').innerHTML = `<div class="empty">${esc(e.message)}<br><button class="more" id="retryLoad" type="button">다시 시도</button></div>`; $('retryLoad').onclick = () => loadRows(fn, arg, mode, 1); }
   }
-  finally { if (seq === loadSeq) S.busy = false; }
+  finally {
+    if (seq === loadSeq) S.busy = false;
+    // 접속 기록은 첫 목록 요청이 끝난 뒤에 보낸다(첫 화면과 서버 자리를 다투지 않게)
+    if (!S.helloSent && !IS_DEMO) { S.helloSent = true; clientInfo().then(ci => call('hello', ci)).catch(() => {}); }
+  }
 }
 function loadNear(lat, lng) { return loadRows('near', { lat, lng }, 'near'); }
 /** 지금 지도 범위가 이미 받아 둔 범위 안이고 빠진 곳이 없으면(300곳 제한에 안 걸림) 서버에 다시 묻지 않는다 */
@@ -1387,7 +1402,7 @@ function makeMap(el, opt = {}) {
   if (KAKAO_JS_KEY) {
     const K = kakao.maps;
     const map = new K.Map(el, { center: new K.LatLng(CENTER[0], CENTER[1]), level: 6 });
-    map.setCopyrightPosition(K.CopyrightPosition.BOTTOMRIGHT, true); // 왼쪽 아래 축척(500m)과 겹치지 않게 kakao 로고는 오른쪽 아래로
+    // kakao 로고·축척은 기본 위치(왼쪽 아래) 그대로. 오른쪽으로 옮기면 '내 위치' 버튼에 가려진다(2026-12-08 확인).
     const pinImg = (c) => new K.MarkerImage(PIN(c), new K.Size(PIN_W, PIN_H), { offset: new K.Point(PIN_W / 2, PIN_H) });
     const img = { C: pinImg('#00205B'), R: pinImg('#FF7F32'), me: new K.MarkerImage(DOT, new K.Size(22, 22), { offset: new K.Point(11, 11) }) };
     let me = null, pin = null;
@@ -1493,22 +1508,27 @@ async function showWhere(lat, lng) {
 }
 /** 처음 열 때: 위치를 기다리되 2.5초 안에 못 받으면 기본 위치로 먼저 보여 준다(위치가 늦게 오면 그때 내 주변으로 바꿈) */
 function bootNear() {
-  let done = false;
-  const fallback = () => { if (!done && !S.mode && !S.myPos) { done = true; loadNear(CENTER[0], CENTER[1]); } };
+  let at = null; // 첫 목록을 띄운 기준 좌표
+  const first = (lat, lng) => { at = [lat, lng]; loadNear(lat, lng); };
+  const fallback = () => { if (!at && !S.mode) first(CENTER[0], CENTER[1]); };
   if (!navigator.geolocation) return fallback();
-  // 위치 권한을 이미 준 폰은 내 위치가 곧 잡히므로 2.5초까지 기다린다.
-  // 아직 안 물었거나 거절했으면 기다리지 않고 광화문 일대부터 보여 주고, 위치가 잡히면 그때 바꾼다.
+  // 위치 권한을 이미 준 폰은 1.2초까지 내 위치를 기다리고, 아직 안 물었거나 거절했으면 바로 광화문 일대부터 보여 준다.
+  // (너무 짧게 기다리면 광화문 → 내 위치로 목록을 두 번 받는 일이 늘어난다)
   const wait = (ms) => setTimeout(fallback, ms);
-  if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(p => wait(p.state === 'granted' ? 2500 : 0), () => wait(2500));
-  else wait(2500);
-  locateMe(true, fallback);
+  if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(p => wait(p.state === 'granted' ? 1200 : 0), () => wait(1200));
+  else wait(1200);
+  // 위치가 늦게 잡혔을 때: 이미 띄운 목록과 1.5km 안이면 다시 받지 않는다(같은 목록을 두 번 받으면 첫 로딩이 두 배가 된다)
+  locateMe(true, fallback, (lat, lng) => {
+    if (at && dist(at[0], at[1], lat, lng) < 1.5) { renderList(); return; }
+    first(lat, lng);
+  });
 }
-function locateMe(silent, onFail) {
+function locateMe(silent, onFail, onOk) {
   if (!navigator.geolocation) { if (!silent) toast('이 기기는 위치를 쓸 수 없습니다.'); return; }
   navigator.geolocation.getCurrentPosition(p => {
     S.myPos = [p.coords.latitude, p.coords.longitude];
     if (MAP) { MAP.setMe(S.myPos[0], S.myPos[1], Math.min(p.coords.accuracy || 0, 1000)); MAP.pan(S.myPos[0], S.myPos[1], 'near'); }
-    if (S.mode !== 'search') loadNear(S.myPos[0], S.myPos[1]); else renderList();
+    if (S.mode === 'search') renderList(); else if (onOk) onOk(S.myPos[0], S.myPos[1]); else loadNear(S.myPos[0], S.myPos[1]);
     showWhere(S.myPos[0], S.myPos[1]);
   }, () => { if (onFail) onFail(); if (!silent) toast('위치 권한을 허용하면 내 주변을 보여 드립니다.'); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
 }
@@ -1518,7 +1538,7 @@ const VIEW = { map: 'vMap', on: 'vOn', cat: 'vCat', rec: 'vRec', adm: 'vAdm' };
 function show(tab) {
   const login = tab === 'login';
   $('vLogin').hidden = !login; $('nav').hidden = login;
-  if (!login) S.tab = tab === 'adm' && !S.admin ? 'map' : tab;
+  if (!login) S.tab = (tab === 'adm' || tab === 'on') && !S.admin ? 'map' : tab;
   Object.keys(VIEW).forEach(t => { $(VIEW[t]).hidden = login || S.tab !== t; });
   if (login) { renderHead(); return; }
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
@@ -1545,6 +1565,7 @@ function renderHead() {
   $('logoutBtn').hidden = !S.token;
   const adm = document.querySelector('.nav button[data-tab="adm"]');
   adm.hidden = !S.admin;
+  document.querySelector('.nav button[data-tab="on"]').hidden = !S.admin; // 온라인 탭은 관리자만(2026-12-08). 직원은 업종 확인 탭 아래 복지몰 링크
   $('pendBadge').hidden = !S.pend; $('pendBadge').textContent = S.pend;
   $('notice').textContent = S.notice; $('noticeBox').hidden = !S.notice;
 }
@@ -1777,7 +1798,7 @@ async function adminAct(b) {
       const addr = await dialog('주소를 확인하세요. 위치가 없으면 이 주소로 찾습니다.', { input: true, value: p.addr, ok: '승인' }); if (addr === null) return;
       await call('approve', p.id, { name, cat, addr }); toast('고쳐서 승인했습니다.');
     } else if (b.dataset.rej) {
-      const why = await dialog('반려 사유를 적으세요. 추천한 직원에게 보입니다.', { input: true, placeholder: '예: 카드사 등록 업종이 사용 불가 업종', ok: '반려' });
+      const why = await dialog('반려 사유를 적으세요. 추천한 직원에게 보입니다.', { input: true, placeholder: '직접 적거나 아래 문구를 누르세요', ok: '반려', quick: REJECT_QUICK });
       if (!why) return;
       await call('reject', b.dataset.rej, why); toast('반려했습니다.');
     } else if (b.dataset.hide) {
@@ -1805,13 +1826,15 @@ $('modal').addEventListener('click', (e) => {
   if (b.dataset.close) return closeSheet();
   if (sheetFn) sheetFn(b);
 });
+// 반려 사유 빠른 문구: 누르면 입력칸에 들어간다(고쳐 쓸 수 있음)
+const REJECT_QUICK = ['카드사 등록 업종이 사용 불가 업종이에요', '이미 지도에 있는 곳이에요', '상호·위치를 확인할 수 없어요'];
 function dialog(text, opt = {}) {
   return new Promise((resolve) => {
     const cancel = opt.input ? null : false;
     const finish = (v) => { sheetClose = null; closeSheet(); resolve(v); };
-    sheet(`<p class="q">${esc(text)}</p>${opt.input ? `<input class="field" id="minput" value="${esc(opt.value || '')}" placeholder="${esc(opt.placeholder || '')}">` : ''}
+    sheet(`<p class="q">${esc(text)}</p>${opt.input ? `<input class="field" id="minput" value="${esc(opt.value || '')}" placeholder="${esc(opt.placeholder || '')}">` : ''}${(opt.quick || []).length ? `<div class="quick">${opt.quick.map(q => `<button class="chip" type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}
       <div class="mbtns"><button type="button" data-d="0">취소</button><button class="ok" type="button" data-d="1">${esc(opt.ok || '확인')}</button></div>`,
-    (b) => { if (b.dataset.d) finish(b.dataset.d === '1' ? (opt.input ? $('minput').value.trim() : true) : cancel); },
+    (b) => { if (b.dataset.q != null) { const i = $('minput'); i.value = b.dataset.q; i.focus(); return; } if (b.dataset.d) finish(b.dataset.d === '1' ? (opt.input ? $('minput').value.trim() : true) : cancel); },
     () => resolve(cancel));
     if (opt.input) setTimeout(() => { const i = $('minput'); if (i) { i.focus(); i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) finish(i.value.trim()); }; } }, 50);
   });
@@ -1868,7 +1891,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
   show('map');
   // 기본 정보·주변 사용처·접속 기록을 차례로 기다리지 않고 한꺼번에 보낸다(서버가 한 번에 2~3초라 줄 세우면 오래 걸림)
   refresh(!S.ver);
-  if (S.token) { bootNear(); if (!IS_DEMO) clientInfo().then(ci => call('hello', ci)).catch(() => {}); }
+  S.helloSent = !S.token; // 저장된 로그인으로 열 때만 '앱 열기' 기록(새로 로그인하면 로그인 기록이 따로 남음)
+  if (S.token) bootNear(); // 접속 기록(hello)은 첫 목록이 끝난 뒤 loadRows가 보낸다
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
 })();
 </script>
